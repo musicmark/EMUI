@@ -1,0 +1,19 @@
+# expect: EMUI018
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.sld_a]
+parent = "root"
+type = "slider"
+min = 0
+max = 2
+step = 0.1
+
+[widget.tgl_b]
+parent = "root"
+type = "toggle"
+enable_if = "sld_a == 1.5"

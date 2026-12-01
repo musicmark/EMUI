@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- spec/examples의 settings.emui + emui.conf를 EMUI.Build + EMUI.Generator로 빌드하는 종단 검증 샘플 (게임 불필요). -->
+  <PropertyGroup>
+    <AssemblyName>EMUI.Sample.Settings</AssemblyName>
+    <EmuiEnable>true</EmuiEnable>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+</Project>

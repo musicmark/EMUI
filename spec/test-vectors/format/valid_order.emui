@@ -1,0 +1,22 @@
+# expect: none
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.w_first_in_file]
+parent = "root"
+type = "toggle"
+order = 2
+
+[layout.l_second]
+parent = "root"
+type = "column"
+
+[widget.w_third]
+parent = "root"
+type = "button"
+label = "@@literal at"
+order = -1

@@ -34,22 +34,22 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 
 ### 주요 작업
 - [x] 모노레포 솔루션(`EMUI.sln`), `Directory.Build.props` (Phase 0에서 생성)
-- [ ] `EMUI.Format`:
-  - [ ] TOML 1.0 서브셋 파서 (소스 순서 보존, 서브셋 위반 `EMUI000`) — `.emui` / `emui.conf` 공용
-  - [ ] `.emui` DOM / AST 모델 (Window, Layout, Widget, 형제 순서 `(order, 소스 위치)`, i18n 평면 키, Semantic Theme Token `@color.*`)
-  - [ ] 조건식 파서 & 타입 검사기 (위젯별 식 타입, 순환 감지, 스택 깊이 검사)
-  - [ ] `.emui` 호환성 린터 (`EMUI000`~`EMUI018`)
-  - [ ] `emui.conf` 프리셋 전개기 (`none`/`minimal`/`standard`/`rich`/`full` + 3-상태 개별 override + csproj 프로퍼티 + `auto_detect_from_emui`)
+- [x] `EMUI.Format`:
+  - [x] TOML 1.0 서브셋 파서 (소스 순서 보존, 서브셋 위반 `EMUI000`) — `.emui` / `emui.conf` 공용
+  - [x] `.emui` DOM / AST 모델 (Window, Layout, Widget, 형제 순서 `(order, 소스 위치)`, i18n 평면 키, Semantic Theme Token `@color.*`)
+  - [x] 조건식 파서 & 타입 검사기 (위젯별 식 타입, 순환 감지, 스택 깊이 검사)
+  - [x] `.emui` 호환성 린터 (`EMUI000`~`EMUI018`)
+  - [x] `emui.conf` 프리셋 전개기 (`none`/`minimal`/`standard`/`rich`/`full` + 3-상태 개별 override + csproj 프로퍼티 + `auto_detect_from_emui`)
   - [ ] *(확장)* `.emuib` 인코더 & 디코더 (FORMAT §6 전 섹션 + 바이트코드)
-- [ ] `EMUI.Build` (MSBuild 태스크 + `build/EMUI.targets`):
-  - [ ] `CoreCompile` 이전에 `EMUI.Format`으로 최종 피처 집합 확정 → `obj/emui.resolved.json` 기록
-  - [ ] `source-embedded` 모드에서만 `DefineConstants`에 `EMUI_USE_*` / `EMUI_OPT_*` 추가
-  - [ ] `*.emui`·`emui.resolved.json`을 `AdditionalFiles`로 자동 등록
-- [ ] `EMUI.Generator` (Roslyn Incremental Source Generator, 게이팅 결정 없음):
-  - [ ] `[EmuiWindow]`, `[EmuiBind]`, `[EmuiAction]`, `[EmuiValidate]`, `[EmuiOnChanged]` 분석 (허용 시그니처: `ARCHITECTURE.md` §4.1)
-  - [ ] `emui.resolved.json` 기반 피처 사용 검증(`EMUI003`, `EMUI013`, `EMUI019`) 및 디스크립터(사용 선언 + 창별 최적화 힌트) 생성
-  - [ ] `Ids` 상수(PascalCase, `EMUI021`), 정적 바인딩 코드, `.emui` 기준 `ResetAllToDefaults()`(`EMUI020`), `OnDynamicBind` 선언·호출, 조건 평가 함수 생성
-- [ ] `tests/EMUI.Format.Tests` & `tests/EMUI.Generator.Tests` + `spec/test-vectors/` (입력 `.emui` → 기대 진단 / 기대 생성 코드 / 기대 `.emuib` 골든 파일)
+- [x] `EMUI.Build` (MSBuild 태스크 + `build/EMUI.targets`):
+  - [x] `CoreCompile` 이전에 `EMUI.Format`으로 최종 피처 집합 확정 → `obj/emui.resolved.json` 기록
+  - [x] `source-embedded` 모드에서만 `DefineConstants`에 `EMUI_USE_*` / `EMUI_OPT_*` 추가
+  - [x] `*.emui`·`emui.resolved.json`을 `AdditionalFiles`로 자동 등록
+- [x] `EMUI.Generator` (Roslyn Incremental Source Generator, 게이팅 결정 없음):
+  - [x] `[EmuiWindow]`, `[EmuiBind]`, `[EmuiAction]`, `[EmuiValidate]`, `[EmuiOnChanged]` 분석 (허용 시그니처: `ARCHITECTURE.md` §4.1)
+  - [x] `emui.resolved.json` 기반 피처 사용 검증(`EMUI003`, `EMUI013`, `EMUI019`) 및 디스크립터(사용 선언 + 창별 최적화 힌트) 생성
+  - [x] `Ids` 상수(PascalCase, `EMUI021`), 정적 바인딩 코드, `.emui` 기준 `ResetAllToDefaults()`(`EMUI020`), `OnDynamicBind` 선언·호출, 조건 평가 함수 생성
+- [x] `tests/EMUI.Format.Tests` & `tests/EMUI.Generator.Tests` + `spec/test-vectors/` (입력 `.emui` → 기대 진단 / 기대 생성 코드. `.emuib` 골든 파일은 확장 착수 시) — 결과: [`PHASE1_RESULTS.md`](PHASE1_RESULTS.md)
 
 ### 완료 기준 (Exit Criteria)
 - 진단 코드 `EMUI000`~`EMUI021` 각각에 대해 발생 케이스·미발생 케이스 테스트가 최소 1개씩 있고 모두 통과.

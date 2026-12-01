@@ -1,0 +1,16 @@
+# expect: EMUI017
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.tgl_a]
+parent = "root"
+type = "toggle"
+label = "@opt"
+
+[i18n.en]
+opt = "A"
+opt.sub = "B"

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    MSBuild 태스크: CoreCompile 전에 emui.conf + csproj 프로퍼티 + .emui 사용 내역으로 최종 피처 집합을 확정하고
+    obj/emui.resolved.json 기록, (source-embedded만) DefineConstants 추가, AdditionalFiles 등록.
+    EMUI.Format 소스를 직접 링크해 별도 의존 DLL 없이 로드됩니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>EMUI.Build</AssemblyName>
+    <RootNamespace>EMUI.Build</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../EMUI.Format/**/*.cs" Exclude="../EMUI.Format/obj/**;../EMUI.Format/bin/**" LinkBase="Format" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.11.48" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="build/**" Pack="true" PackagePath="build" />
+  </ItemGroup>
+</Project>

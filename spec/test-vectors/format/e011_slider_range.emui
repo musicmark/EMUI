@@ -1,0 +1,14 @@
+# expect: EMUI011
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.sld_a]
+parent = "root"
+type = "slider"
+min = 0
+max = 1
+default = 5

@@ -1,0 +1,11 @@
+# expect: EMUI005
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.Tgl_A]
+parent = "root"
+type = "toggle"

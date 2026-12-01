@@ -110,7 +110,7 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 | `toggle` | `bool` |
 | `card` (`toggleable = true`) | `bool` (활성 토글 상태) |
 | `slider` | `number` (`int` 바인딩이면 정수) |
-| `input_field` | 숫자형 바인딩이면 `number`, 아니면 `string` |
+| `input_field` | `math_eval = true`이거나 `default`가 숫자면 `number`(숫자형), 아니면 `string`. 바인딩 C# 타입은 이 구분과 일치해야 함(`EMUI002`) |
 | `dropdown`, `segmented` | `number` — 옵션 인덱스(0부터), 바인딩 C# 타입과 무관 |
 | `multi_dropdown` | `number` — 비트마스크 (`==`/`!=`만 허용) |
 | `label`, `button`, `separator`, `color_picker`, `virtual_list`, 레이아웃, 토글 불가 `card` | 참조 불가 (`EMUI004`) |
@@ -151,7 +151,7 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 | `EMUI001` | Error | C# `[EmuiBind]`/`[EmuiAction]`/`[EmuiValidate]`/`[EmuiOnChanged]`가 `.emui`에 존재하지 않는 ID를 참조함 |
 | `EMUI002` | Error | 바인딩된 C# 프로퍼티/메서드 시그니처가 위젯 타입·허용 시그니처와 호환되지 않음 (Enum 멤버 수와 옵션 수 불일치 포함) |
 | `EMUI003` | Error | `.emui`에서 사용한 위젯/시스템이 최종 피처 집합에서 비활성임 — `auto_detect_from_emui = false`이면 항상, `true`이면 해당 항목이 명시적 `false`로 지정된 경우 (`EMUI_CONFIG.md` §1) |
-| `EMUI004` | Error | 조건식 오류: 존재하지 않는/참조 불가 ID, 문법·타입 오류, 순환 의존성, 스택 깊이 16 초과, 조건식 섹션 64 KB 초과 |
+| `EMUI004` | Error | 조건식 오류: 존재하지 않는/참조 불가 ID, 문법·타입 오류, 순환 의존성, 스택 깊이 16 초과, `.emuib` 컴파일 시 조건식 섹션 64 KB 초과 |
 | `EMUI005` | Error | 중복 ID(layout·widget 공용), 예약어 ID, 존재하지 않거나 컨테이너가 아닌 `parent`, 트리 순환 |
 | `EMUI006` | Error | 지원되지 않는 `[meta].format` 버전 |
 | `EMUI007` | Warning | 참조된 `@i18n` 키가 `default_lang` 테이블에 누락됨 |
@@ -163,7 +163,7 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 | `EMUI013` | Info | `hub-linked` 모드에서 Host 전역 최적화 옵션(`event_driven_tick`, `shared_resources`)을 지정함 — 무시됨 (`EMUI_CONFIG.md` §5) |
 | `EMUI014` | Error | 알 수 없는 위젯/레이아웃 `type` |
 | `EMUI015` | Warning | 해당 타입에 없는 속성 (무시됨) |
-| `EMUI016` | Error | 속성값 타입 불일치, `dropdown`/`segmented` `default`가 옵션 범위 밖, `int` 바인딩 `slider`의 비정수 `min`/`max`/`step`/`default`, `multi_dropdown` 옵션 32개 초과, `template`이 없는 레이아웃을 가리킴 |
+| `EMUI016` | Error | 필수 섹션·속성 누락(`[window]`, `[meta] id`, 노드의 `type`·`parent`), 속성값 타입 불일치, `dropdown`/`segmented` `default`가 옵션 범위 밖, `int` 바인딩 `slider`의 비정수 `min`/`max`/`step`/`default`, `multi_dropdown` 옵션 32개 초과, `template`이 없는 레이아웃을 가리킴 |
 | `EMUI017` | Error | 잘못된 언어 태그, i18n 키 접두사 충돌, `color.`로 시작하는 i18n 키 |
 | `EMUI018` | Warning | 조건식에서 정수가 아닌 숫자에 `==`/`!=` 사용 |
 | `EMUI019` | Error | `Persist = true` 바인딩이 있으나 `auto_persist` 피처가 비활성 |

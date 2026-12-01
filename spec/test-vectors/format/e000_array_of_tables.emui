@@ -1,0 +1,10 @@
+# expect: EMUI000 EMUI015
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[[widget]]
+parent = "root"

@@ -1,0 +1,38 @@
+<Project>
+  <!--
+    EMUI 소비 프로젝트용 targets. 저장소 안에서는 Directory.Build.targets가 가져오고,
+    NuGet 배포 시에는 build/ 폴더로 자동 적용됩니다.
+    - EmuiConfigFile: 기본값 = 프로젝트 폴더의 emui.conf (없으면 기본값만 사용)
+    - EmuiPreset / EmuiFeatures / EmuiOptimize: csproj 덮어쓰기 (spec/EMUI_CONFIG.md §6)
+    - EnableDefaultEmuiItems=false로 *.emui 자동 포함을 끌 수 있습니다.
+  -->
+  <PropertyGroup>
+    <EmuiBuildTaskAssembly Condition="'$(EmuiBuildTaskAssembly)' == ''">$(MSBuildThisFileDirectory)../bin/$(Configuration)/EMUI.Build.dll</EmuiBuildTaskAssembly>
+    <EmuiConfigFile Condition="'$(EmuiConfigFile)' == '' and Exists('$(MSBuildProjectDirectory)/emui.conf')">$(MSBuildProjectDirectory)/emui.conf</EmuiConfigFile>
+    <EmuiResolvedFile Condition="'$(EmuiResolvedFile)' == ''">$(IntermediateOutputPath)emui.resolved.json</EmuiResolvedFile>
+  </PropertyGroup>
+
+  <!-- TaskHostFactory: 별도 프로세스에서 실행해 태스크 DLL이 잠기지 않게 합니다. -->
+  <UsingTask TaskName="EMUI.Build.ResolveEmuiFeatures" AssemblyFile="$(EmuiBuildTaskAssembly)" TaskFactory="TaskHostFactory" />
+
+  <ItemGroup Condition="'$(EnableDefaultEmuiItems)' != 'false'">
+    <EmuiFile Include="**/*.emui" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);bin/**;obj/**" />
+  </ItemGroup>
+
+  <Target Name="EmuiResolveFeatures" BeforeTargets="CoreCompile" Condition="'@(EmuiFile)' != '' or '$(EmuiConfigFile)' != ''">
+    <ResolveEmuiFeatures ConfigFile="$(EmuiConfigFile)" EmuiFiles="@(EmuiFile)" Preset="$(EmuiPreset)" Features="$(EmuiFeatures)"
+                         Optimize="$(EmuiOptimize)" OutputFile="$(EmuiResolvedFile)">
+      <Output TaskParameter="DefineConstants" PropertyName="_EmuiDefineConstants" />
+      <Output TaskParameter="Mode" PropertyName="EmuiMode" />
+    </ResolveEmuiFeatures>
+    <PropertyGroup Condition="'$(_EmuiDefineConstants)' != ''">
+      <DefineConstants>$(DefineConstants);$(_EmuiDefineConstants)</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup>
+      <AdditionalFiles Include="@(EmuiFile)" />
+      <AdditionalFiles Include="$(EmuiResolvedFile)" />
+      <CustomAdditionalCompileInputs Include="@(EmuiFile);$(EmuiResolvedFile)" />
+      <FileWrites Include="$(EmuiResolvedFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

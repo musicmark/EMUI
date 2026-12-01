@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/EMUI.Format/EMUI.Format.csproj" />
+  </ItemGroup>
+</Project>

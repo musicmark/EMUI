@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/EMUI.Generator/EMUI.Generator.csproj" />
+    <ProjectReference Include="../../src/EMUI.Bridge/EMUI.Bridge.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+</Project>

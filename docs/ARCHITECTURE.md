@@ -114,7 +114,7 @@ flowchart TB
 
 ```csharp
 using EMUI.Attributes;
-using EMUI.Core;
+using EMUI.Bridge;   // EmuiBindContext
 
 [EmuiWindow("UI/settings.emui", ModId = "com.example.speedmod", DisplayName = "Speed Mod")]
 public partial class SpeedModSettings

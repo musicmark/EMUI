@@ -1,0 +1,13 @@
+# expect: EMUI016
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.dd_a]
+parent = "root"
+type = "dropdown"
+options = ["a", "b"]
+default = 2

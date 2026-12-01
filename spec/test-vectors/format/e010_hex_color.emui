@@ -1,0 +1,17 @@
+# expect: EMUI010
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.tgl_a]
+parent = "root"
+type = "toggle"
+bg = "#112233"
+
+[widget.col_b]
+parent = "root"
+type = "color_picker"
+default = "#11223344"

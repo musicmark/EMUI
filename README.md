@@ -37,15 +37,17 @@
 
 ---
 
-## 빌드 (Phase 0)
+## 빌드
 
 ```powershell
 git clone --recurse-submodules https://github.com/musicmark/EMUI
 cd EMUI
 copy Directory.Build.props.user.example Directory.Build.props.user   # GamePath를 ADOFAI 설치 경로로 수정
 dotnet build EMUI.sln -c Release
+dotnet test EMUI.sln -c Release   # 포맷·설정·Generator 테스트
 ```
 
 - 필요: .NET SDK 9 이상, ADOFAI(Mono) + MelonLoader 0.7.x 설치본(참조 어셈블리용).
 - 배포: `EMUI.Bridge.1.dll`·`EMUI.Core.dll` → `UserLibs/`, `EMUI.Host.dll`(+ 샘플 모드) → `Mods/`. `Directory.Build.props.user`에서 `EmuiDeploy=true`면 빌드 후 자동 복사합니다.
+- `.emui` + C# 바인딩 사용 예: [`samples/EMUI.Sample.Settings`](samples/EMUI.Sample.Settings) (`EmuiEnable=true` 프로젝트는 `EMUI.Build` 태스크와 `EMUI.Generator`가 자동 적용, 게임 설치 불필요).
 - 런처 열기: `Ctrl+Shift+F10`. 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기).

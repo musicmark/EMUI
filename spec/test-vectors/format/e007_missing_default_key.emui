@@ -1,0 +1,15 @@
+# expect: EMUI007
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.tgl_a]
+parent = "root"
+type = "toggle"
+label = "@opt.missing"
+
+[i18n.en]
+opt.other = "x"

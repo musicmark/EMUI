@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    순수 .NET 포맷 계층: TOML 1.0 서브셋 파서, .emui 모델·린터, 조건식, emui.conf 해석.
+    Roslyn Generator와 MSBuild 태스크가 소스를 그대로 링크해 쓰므로(어셈블리 로딩 문제 회피)
+    netstandard2.0 + 외부 패키지 의존 없음을 유지합니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>EMUI.Format</AssemblyName>
+    <RootNamespace>EMUI.Format</RootNamespace>
+  </PropertyGroup>
+</Project>

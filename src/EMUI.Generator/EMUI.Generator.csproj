@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Roslyn Incremental Source Generator. 게이팅은 결정하지 않고(EMUI.Build 담당),
+    [EmuiWindow] 클래스의 Ids·정적 바인딩·조건 평가·ResetAllToDefaults를 생성하고 바인딩 진단을 보고합니다.
+    EMUI.Format 소스를 링크해 의존 DLL 없이 분석기로 로드됩니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>EMUI.Generator</AssemblyName>
+    <RootNamespace>EMUI.Generator</RootNamespace>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);RS1035;RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../EMUI.Format/**/*.cs" Exclude="../EMUI.Format/obj/**;../EMUI.Format/bin/**" LinkBase="Format" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

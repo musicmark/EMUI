@@ -1,0 +1,11 @@
+# expect: EMUI014
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.w_a]
+parent = "root"
+type = "row"

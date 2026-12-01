@@ -1,0 +1,12 @@
+# expect: EMUI004
+[meta]
+format = 1
+id = "test.doc"
+
+[window]
+title = "Test"
+
+[widget.tgl_a]
+parent = "root"
+type = "toggle"
+enable_if = "tgl_missing"

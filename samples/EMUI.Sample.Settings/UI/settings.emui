@@ -1,0 +1,102 @@
+# Example EMUI Layout File (spec/examples/settings.emui)
+[meta]
+format = 1
+id = "com.example.speedmod.settings"
+default_lang = "en"
+
+[window]
+title = "@title"
+size = [520, 440]
+min_size = [380, 300]
+resizable = true
+scroll = true
+padding = [12, 12, 12, 12]
+spacing = 8
+bg = "@color.window_bg"
+
+[layout.row_header]
+parent = "root"
+type = "row"
+spacing = 8
+
+[widget.tgl_enabled]
+parent = "row_header"
+type = "toggle"
+label = "@opt.enabled"
+default = true
+
+[widget.btn_reset]
+parent = "row_header"
+type = "button"
+label = "@btn.reset"
+tooltip = "@tip.reset"
+accent = "@color.danger"
+
+[widget.sep_main]
+parent = "root"
+type = "separator"
+color = "@color.border"
+
+[widget.sld_speed]
+parent = "root"
+type = "slider"
+label = "@opt.speed"
+min = 0.5
+max = 2.0
+step = 0.05
+format = "F2"
+default = 1.0
+math_eval = true
+enable_if = "tgl_enabled"
+visible_if = "tgl_enabled"
+
+[widget.dd_mode]
+parent = "root"
+type = "dropdown"
+label = "@opt.mode"
+options = ["@mode.normal", "@mode.strict", "@mode.custom"]
+default = 0
+enable_if = "tgl_enabled"
+
+[widget.card_advanced]
+parent = "root"
+type = "card"
+title = "@sec.advanced"
+collapsible = true
+default_open = false
+visible_if = "tgl_enabled && dd_mode == 2"
+
+[widget.inp_tag]
+parent = "card_advanced"
+type = "input_field"
+label = "@opt.custom_tag"
+placeholder = "@opt.custom_tag_ph"
+default = "custom"
+
+[i18n.en]
+title = "Speed Mod Settings"
+opt.enabled = "Enable Mod"
+opt.speed = "Playback Speed"
+opt.mode = "Mode"
+mode.normal = "Normal"
+mode.strict = "Strict"
+mode.custom = "Custom"
+sec.advanced = "Advanced"
+opt.custom_tag = "Profile Tag"
+opt.custom_tag_ph = "Enter tag..."
+btn.reset = "Reset"
+tip.reset = "Restore all defaults"
+
+[i18n.ko]
+title = "배속 모드 설정"
+opt.enabled = "모드 활성화"
+opt.speed = "재생 배속"
+opt.mode = "모드"
+mode.normal = "일반"
+mode.strict = "엄격"
+mode.custom = "사용자 지정"
+sec.advanced = "고급 설정"
+opt.custom_tag = "프로필 태그"
+opt.custom_tag_ph = "태그 입력..."
+btn.reset = "초기화"
+tip.reset = "모든 설정을 기본값으로 되돌립니다"
