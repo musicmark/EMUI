@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 초경량 ABI 계약. Unity/MelonLoader 의존 없음. major 단위 이름(EMUI.Bridge.{major}), 같은 major 안에서는 추가 전용. -->
+  <PropertyGroup>
+    <TargetFramework>$(EmuiRuntimeTfm)</TargetFramework>
+    <EmuiBridgeMajor>1</EmuiBridgeMajor>
+    <AssemblyName>EMUI.Bridge.$(EmuiBridgeMajor)</AssemblyName>
+    <RootNamespace>EMUI.Bridge</RootNamespace>
+    <AssemblyVersion>$(EmuiBridgeMajor).0.0.0</AssemblyVersion>
+    <EmuiDeployDir>UserLibs</EmuiDeployDir>
+  </PropertyGroup>
+</Project>

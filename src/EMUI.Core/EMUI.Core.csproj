@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    EMUI.Core: O5Kit(LGPL-3.0-or-later, external/O5Kit 서브모듈) 소스를 EMUI 전용 어셈블리로 컴파일합니다.
+    다른 모드(예: Overlayer)가 쓰는 O5Kit.{major}.{minor}.dll과 정적 상태(TickAll, 단축키 등)를 공유하지 않기 위해
+    별도 어셈블리 이름을 씁니다. 네임스페이스는 O5Kit.* 그대로이며, 원본 저작권 표기를 유지합니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(EmuiRuntimeTfm)</TargetFramework>
+    <AssemblyName>EMUI.Core</AssemblyName>
+    <RootNamespace>O5Kit</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS1591;CS0618;CS0162;CS0414;CS0649;CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS8632</NoWarn>
+    <EmuiNeedsGame>true</EmuiNeedsGame>
+    <EmuiDeployDir>UserLibs</EmuiDeployDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(O5KitSrc)/**/*.cs" Exclude="$(O5KitSrc)/obj/**;$(O5KitSrc)/bin/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine"><HintPath>$(ManagedPath)/UnityEngine.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedPath)/UnityEngine.CoreModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedPath)/UnityEngine.IMGUIModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ManagedPath)/UnityEngine.InputLegacyModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedPath)/UnityEngine.UIModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(ManagedPath)/UnityEngine.UI.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedPath)/UnityEngine.TextRenderingModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule"><HintPath>$(ManagedPath)/UnityEngine.TextCoreFontEngineModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(ManagedPath)/UnityEngine.ImageConversionModule.dll</HintPath></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedPath)/Unity.TextMeshPro.dll</HintPath></Reference>
+  </ItemGroup>
+
+  <!-- O5Kit 번들 에셋(Overlayer 팀 도형 + OFL 폰트 + OFL 원문). 매니페스트 이름은 O5Kit과 동일하게 "O5Kit.Asset.<하위경로>" -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(O5KitSrc)/Asset/Font/OFL-*.txt" LogicalName="O5Kit.Asset.Font.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(O5KitSrc)/Asset/**/*.png;$(O5KitSrc)/Asset/**/*.otf;$(O5KitSrc)/Asset/**/*.ttf"
+                      Exclude="$(O5KitSrc)/Asset/Image/Panel256.png;$(O5KitSrc)/Asset/Image/Control256.png;$(O5KitSrc)/Asset/Image/TopBar256.png;$(O5KitSrc)/Asset/Image/Outline256.png;$(O5KitSrc)/Asset/Image/Ring256.png"
+                      LogicalName="O5Kit.Asset.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.').Replace('/','.'))%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- 아이콘 폰트: tools/IconFontGen(.NET 9 래퍼)로 생성해 O5Kit과 같은 이름으로 임베드 -->
+  <PropertyGroup>
+    <_IfgProj>$(MSBuildThisFileDirectory)../../tools/IconFontGen/IconFontGen.csproj</_IfgProj>
+    <_IfgDll>$(MSBuildThisFileDirectory)../../tools/IconFontGen/bin/Release/IconFontGen.dll</_IfgDll>
+    <_IconManifest>$(O5KitSrc)/Asset/Icons/icons.json</_IconManifest>
+    <_IconFontOut>$(IntermediateOutputPath)Icons/O5KitIcons.ttf</_IconFontOut>
+  </PropertyGroup>
+  <Target Name="EmuiBuildIconFontGen" Inputs="$(_IfgProj)" Outputs="$(_IfgDll)">
+    <MSBuild Projects="$(_IfgProj)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework" />
+    <MSBuild Projects="$(_IfgProj)" Targets="Build" Properties="Configuration=Release" RemoveProperties="TargetFramework" />
+  </Target>
+  <Target Name="EmuiGenerateIconFont" DependsOnTargets="EmuiBuildIconFontGen" BeforeTargets="AssignTargetPaths;PrepareResources;PrepareResourceNames">
+    <Exec Condition="!Exists('$(_IconFontOut)')" Command="dotnet &quot;$(_IfgDll)&quot; &quot;$(_IconManifest)&quot; &quot;$(_IconFontOut)&quot;" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(_IconFontOut)" LogicalName="O5Kit.Asset.Font.O5KitIcons.ttf" />
+      <FileWrites Include="$(_IconFontOut)" />
+    </ItemGroup>
+  </Target>
+</Project>

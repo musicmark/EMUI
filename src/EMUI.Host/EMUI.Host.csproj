@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 프로세스당 단일 Host (Mods/EMUI.Host.dll). 런처 바·루트 Canvas·modded 로그 표기를 소유. -->
+  <PropertyGroup>
+    <TargetFramework>$(EmuiRuntimeTfm)</TargetFramework>
+    <AssemblyName>EMUI.Host</AssemblyName>
+    <RootNamespace>EMUI.Host</RootNamespace>
+    <EmuiNeedsGame>true</EmuiNeedsGame>
+    <EmuiDeployDir>Mods</EmuiDeployDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../EMUI.Bridge/EMUI.Bridge.csproj" Private="false" />
+    <ProjectReference Include="../EMUI.Core/EMUI.Core.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="MelonLoader"><HintPath>$(MelonLoaderPath)/MelonLoader.dll</HintPath></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(ManagedPath)/UnityEngine.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedPath)/UnityEngine.CoreModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(ManagedPath)/UnityEngine.UI.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedPath)/UnityEngine.UIModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedPath)/UnityEngine.TextRenderingModule.dll</HintPath></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedPath)/Unity.TextMeshPro.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

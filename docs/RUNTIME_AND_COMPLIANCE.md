@@ -8,16 +8,16 @@
 
 | 구성 | TargetFramework | 참조 어셈블리 |
 |---|---|---|
-| `Debug` / `Release` | `netstandard2.0` | 게임 `Managed/` (또는 `netstandard2.0` 호환 참조 폴더 `ManagedRefPath`) + `MelonLoader` |
+| `Debug` / `Release` | `netstandard2.1` (런타임 프로젝트) / `netstandard2.0` (Roslyn Generator·MSBuild 태스크) | 게임 `Managed/` 직접 참조 + `MelonLoader/net35/MelonLoader.dll` |
 
 - **IL2CPP 제외 근거**: ADOFAI PC 빌드(Unity 6000.3)는 Mono(`MonoBleedingEdge`) 빌드로 `GameAssembly.dll`/`global-metadata.dat`가 없으며, MelonLoader 로그도 `Game Type: MonoBleedingEdge`를 보고합니다. 기존 ADOFAI 모드(예: Harmony Transpiler로 게임 IL을 직접 수정하는 모드)도 Mono 전제로 동작합니다. 또한 7BG 모딩 규정상 모딩은 PC 전용이므로 IL2CPP인 모바일 빌드도 대상이 아닙니다. 따라서 `net6.0`/Il2CppInterop 타겟과 관련 불변식은 범위에서 제외합니다.
 - 모든 Unity/MelonLoader/게임 참조 어셈블리는 `<Private>false</Private>`로 설정하여 컴파일 전용으로만 참조하고 절대 재배포하지 않습니다.
 
 ---
 
-## 2. Mono (`netstandard2.0`) 안전 규칙
+## 2. Mono 안전 규칙
 
-1. **Unity Mono 미지원 BCL API 금지**: `netstandard2.0` 참조 패키지가 컴파일을 허용하더라도 실제 Unity Mono 런타임에 없는 확장 메서드(예: `System.Linq` 없이 `IReadOnlyList<T>.Contains`를 호출해 `MemoryExtensions.Contains` Span 오버로드로 바인딩되는 문제)는 런타임 `MissingMethodException`을 유발하므로 사용을 금지합니다.
+1. **Unity Mono 미지원 BCL API 금지**: netstandard 참조가 컴파일을 허용하더라도 실제 Unity Mono 런타임에 없는 확장 메서드(예: `System.Linq` 없이 `IReadOnlyList<T>.Contains`를 호출해 `MemoryExtensions.Contains` Span 오버로드로 바인딩되는 문제)는 런타임 `MissingMethodException`을 유발하므로 사용을 금지합니다.
 2. **순수 .NET 계층 분리**: `EMUI.Format`, `EMUI.Generator`, 그리고 `EMUI.Core`의 스케줄러/풀링/프로필/Undo/수식 평가 로직은 `UnityEngine.UI`와 분리하여 Unity 플레이어 없이 `dotnet test`로 검증 가능하게 유지합니다.
 
 ---
@@ -25,7 +25,11 @@
 ## 3. Unity 6 Mono 런타임 주의사항
 
 1. **참조 어셈블리 버전**
-   - Unity 2021.2+ (ADOFAI의 Unity 6 포함) `Managed/` 폴더는 `netstandard 2.1`을 참조하므로 `netstandard2.0` 타겟에서 직접 참조하면 `CS1705`로 실패합니다. `netstandard2.0` 호환 참조 폴더(`ManagedRefPath`)를 사용합니다.
+   - Unity 2021.2+ (ADOFAI의 Unity 6 포함) `Managed/` 폴더는 `netstandard 2.1`을 참조하므로 `netstandard2.0` 타겟에서 직접 참조하면 `CS1705`로 실패합니다. EMUI 런타임 프로젝트는 **`netstandard2.1`** 을 타겟으로 해 게임 `Managed/`를 그대로 참조합니다(설치된 Overlayer·O5Kit 1.0도 `netstandard2.1` 빌드). Unity 2021.2 미만 게임은 지원 대상이 아닙니다.
+3. **측정 API 제한**
+   - Unity Mono에서는 `GC.GetAllocatedBytesForCurrentThread()`가 항상 0을 반환합니다(Phase 0에서 확인). 할당량은 Unity Profiler 또는 `Profiler.GetMonoUsedSizeLong()` 추세로 측정합니다.
+4. **종료 시 정리**
+   - 게임 종료 중에는 Unity 오브젝트가 모드의 `OnDeinitializeMelon`보다 먼저 파괴될 수 있습니다(Phase 0에서 `O5Window.Dispose` NRE 확인). 정리 단계마다 예외를 격리합니다.
 2. **Linear / Gamma 색공간 동등성**
    - `QualitySettings.activeColorSpace == ColorSpace.Linear` 환경에서도 Gamma와 동일한 UI 색상을 유지하기 위해, `Graphic.color`를 변조하지 않고 `Canvas.vertexColorAlwaysGammaSpace`(사용 가능한 경우) 및 `CanvasRenderer.SetColor` 계층에서 보정합니다. Gamma 환경에서는 보정을 건너뜁니다.
 
@@ -65,7 +69,7 @@ Mono는 **동일 단순 이름(`AssemblyName`)의 어셈블리를 프로세스�
 |---|---|---|---|---|
 | 1 | UGC 규정·IP 정책을 위반하는 모드 금지 | 아래 6~8번 항목으로 세분 검증 | — | [ ] |
 | 2 | 게임을 어떤 형태로든(전체·일부, 실행 파일·코드·채팅·방송) 재배포 금지 | Unity/ADOFAI/MelonLoader 어셈블리는 `<Private>false</Private>` 컴파일 전용 참조. 저장소·패키지에 게임 바이너리·에셋·디컴파일 코드 미포함. EMUI 에셋은 O5Kit 자체 도형·OFL 폰트만 사용 | [설계]+[배포] | [ ] |
-| 3 | 부당한 이점(fair play 훼손) 제공 금지 | 설정 UI 전용. 판정·입력 자동화 기능 없음. **레벨 플레이 중 EMUI는 입력을 소비·주입하지 않고 런처 단축키도 무시**(ARCHITECTURE §5.1). 게임 상태는 읽기 전용 조회 | [설계]+[구현] | [ ] |
+| 3 | 부당한 이점(fair play 훼손) 제공 금지 | 설정 UI 전용. 판정·입력 자동화·입력 주입 기능 없음. 런처·창은 플레이 중에도 열리지만 게임 판정에 개입하지 않음(ARCHITECTURE §5.1) | [설계] | [ ] |
 | 4 | 계정 권리(제품·DLC 소유) 우회 금지 / DLC 에셋 사용 시 같은 DLC로 잠금 | 정품·DLC 검사 우회 없음. DLC 에셋을 사용하지 않음(사용 시 동일 DLC 잠금 필요) | [설계] | [ ] |
 | 5 | 미공개 콘텐츠(곡·레벨·메커니즘·텍스트 등) 노출 금지 | 게임 데이터 추출·표시 기능 없음. 언어 동기화는 현재 언어 설정값만 조회 | [설계] | [ ] |
 | 6 | 모딩은 PC 전용 (모바일 모딩 금지) | PC(Windows) Mono 단일 타겟. 모바일·IL2CPP 빌드 없음 | [설계] | [ ] |
@@ -87,7 +91,7 @@ Mono는 **동일 단순 이름(`AssemblyName`)의 어셈블리를 프로세스�
    - **현재 결정**: EMUI 전체를 **LGPL-3.0-or-later**로 배포합니다. O5Kit과 같은 라이선스이므로 기반 코드 사용에 별도 허락이 필요 없고, 원작자를 공동 개발자로 크레딧에 표기합니다. O5Kit에서 파생한 파일은 원래 저작권 표기(`Copyright (C) 2026 modlist-org contributors`)를 유지하고 EMUI 저작권 줄을 덧붙입니다.
    - **배포 의무**: EMUI DLL과 함께 `LICENSE`(LGPL-3.0), `COPYING`(GPL-3.0), EMUI 소스 링크를 제공합니다. EMUI를 수정해 배포하면 수정한 소스도 공개해야 합니다. EMUI를 참조만 하는 모드는 자체 라이선스를 쓸 수 있으나, 사용자가 EMUI DLL을 교체할 수 있어야 합니다(별도 DLL로 배포하면 충족).
    - **MIT 전환(보류)**: 추후 MIT로 바꾸려면 기반 코드 저작권자 **전원**의 서면 허락(범위·날짜)을 받아 `THIRD_PARTY_NOTICES.md`에 기록해야 합니다.
-2. **제3자 코드**: O5Kit 안의 `UniverseLib`(LGPL-2.1) 파생 입력 코드는 제3자(sinai-dev) 저작물이고 LGPL-2.1 → LGPL-3.0 결합 조건을 별도로 확인해야 하므로 가져오지 않고 입력 처리를 새로 작성합니다. LitMotion/GTweens(MIT)를 쓰게 되면 MIT 고지를 추가합니다.
+2. **제3자 코드**: O5Kit 안의 `UniverseLib` 파생 입력 코드(`Input/O5Input.cs` 등)는 파일 헤더가 **LGPL-2.1-or-later**이므로 LGPL-3.0-or-later로 결합해 배포할 수 있습니다. 원래 헤더를 유지하고 `THIRD_PARTY_NOTICES.md`에 기록합니다. LitMotion/GTweens(MIT)를 쓰게 되면 MIT 고지를 추가합니다.
 3. **EditorTabLib**: 라이선스가 표기되지 않아 모든 권리가 유보된 상태로 간주합니다. 설계 아이디어(배포·업데이트·등록 API)만 참고하고 코드·리소스는 사용하지 않습니다.
 4. **에셋**: O5Kit 도형·아이콘은 제한 없는 사용이 허용됨(Overlayer 팀 크레딧 표기). SUIT·JetBrains Mono 폰트는 OFL-1.1 원문을 함께 배포하고, 서브셋·수정 시 예약 이름 "SUIT"를 쓰지 않습니다.
 5. **참고 저장소 격리**: `repo/`는 `.gitignore`로 EMUI 저장소·릴리스에서 제외합니다.

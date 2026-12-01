@@ -1,0 +1,3 @@
+[submodule "external/O5Kit"]
+	path = external/O5Kit
+	url = https://github.com/modlist-org/O5Kit

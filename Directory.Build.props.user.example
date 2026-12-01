@@ -1,0 +1,8 @@
+<Project>
+  <!-- 이 파일을 Directory.Build.props.user로 복사하고 경로를 고치세요. -->
+  <PropertyGroup>
+    <GamePath>C:/Program Files (x86)/Steam/steamapps/common/A Dance of Fire and Ice</GamePath>
+    <!-- true면 빌드 후 Mods/·UserLibs/에 자동 복사 -->
+    <EmuiDeploy>false</EmuiDeploy>
+  </PropertyGroup>
+</Project>

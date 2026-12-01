@@ -15,16 +15,15 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 ### 주요 작업
 - [x] **라이선스 확정**: LGPL-3.0-or-later (O5Kit과 동일), O5Kit 원작자 공동 개발자 표기. MIT 전환은 보류 (`RUNTIME_AND_COMPLIANCE.md` §6)
 - [x] 저장소 스캐폴딩: `.gitignore`(`repo/` 제외), `LICENSE`(LGPL-3.0), `COPYING`(GPL-3.0), `THIRD_PARTY_NOTICES.md`
-- [ ] O5Kit 기반 최소 `EMUI.Bridge` + `EMUI.Host`(런처 바 + 루트 Canvas + 창 1종) 수작업 구현
-- [ ] 더미 모드 2개(각자 `Label`·`Toggle` 창 1개)가 단일 런처 바에 등록·해제
-- [ ] Host 초기화 시 `Player.log`에 modded 표기 1줄 출력 (`RUNTIME_AND_COMPLIANCE.md` §5)
-- [ ] 레벨 플레이 중 런처 단축키·창 입력 비활성 동작 확인
-- [ ] 성능 기준선 측정: 창 0/3/10개 유휴 시 프레임당 EMUI CPU 시간, GC 할당량
+- [x] O5Kit 기반 최소 `EMUI.Bridge` + `EMUI.Host`(런처 바 + 루트 Canvas + 창 1종) 수작업 구현
+- [x] 더미 모드 2개(토글·버튼 창 1개씩)가 단일 런처 바에 등록·해제
+- [x] Host 초기화 시 `Player.log`에 modded 표기 1줄 출력 (`RUNTIME_AND_COMPLIANCE.md` §5)
+- [x] 성능 기준선 측정: 창 0/3개 유휴 시 프레임당 EMUI CPU 시간 (창 10개·할당량은 Phase 2로 이월, [`PHASE0_RESULTS.md`](PHASE0_RESULTS.md))
 
 ### 완료 기준 (Exit Criteria)
 - 실제 ADOFAI(MelonLoader, Mono)에서 더미 모드 2개가 **하나의 런처 바**에 함께 표시되고 각 창이 열리고 닫힘.
 - `Player.log`에서 modded 표기 확인.
-- 레벨 플레이 중 런처 단축키를 눌러도 창이 열리지 않고 판정에 영향 없음(수동 테스트 기록).
+- 런처와 모드 창이 메뉴와 레벨 플레이 중 모두 열리고 동작함(수동 테스트 기록).
 - 성능 기준선이 문서에 기록됨.
 
 ---
@@ -34,7 +33,7 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 > **목표**: Unity 의존성 없이 `.emui` / `emui.conf` 파싱, 린트, 피처 해석, 정적 코드 생성을 단위 테스트로 완성합니다.
 
 ### 주요 작업
-- [ ] 모노레포 솔루션(`EMUI.sln`), `Directory.Build.props`
+- [x] 모노레포 솔루션(`EMUI.sln`), `Directory.Build.props` (Phase 0에서 생성)
 - [ ] `EMUI.Format`:
   - [ ] TOML 1.0 서브셋 파서 (소스 순서 보존, 서브셋 위반 `EMUI000`) — `.emui` / `emui.conf` 공용
   - [ ] `.emui` DOM / AST 모델 (Window, Layout, Widget, 형제 순서 `(order, 소스 위치)`, i18n 평면 키, Semantic Theme Token `@color.*`)
@@ -61,14 +60,14 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 
 ## Phase 2 — 코어 런타임 & 중앙 허브 (`EMUI.Bridge` + `EMUI.Core` + `EMUI.Host`)
 
-> **목표**: Phase 0 스켈레톤을 O5Kit 기반의 완성된 Mono(`netstandard2.0`) 런타임으로 확장하고, 여러 모드의 창을 충돌 없이 띄우고 관리하는 런처/윈도우 코어를 구축합니다.
+> **목표**: Phase 0 스켈레톤을 O5Kit 기반의 완성된 Mono(`netstandard2.1`) 런타임으로 확장하고, 여러 모드의 창을 충돌 없이 띄우고 관리하는 런처/윈도우 코어를 구축합니다.
 
 ### 주요 작업
 - [ ] `EMUI.Bridge`:
   - [ ] major 단위 어셈블리 네이밍(`EMUI.Bridge.{major}`, `AssemblyName` = 파일명) 및 추가 전용 ABI 규칙
   - [ ] 최소 ABI 계약(`IEmuiHost`, `IEmuiWindowProvider`, `EmuiModDescriptor` + `RequiredContract` 버전 협상, `RegisterWindow`/`UnregisterWindow` 대칭 API)
   - [ ] 공개 API 변경 검사(빌드 시 이전 릴리스 대비 삭제·시그니처 변경 차단)
-  - [ ] Mono 호환 참조 구성(`netstandard2.0` 참조 폴더 `ManagedRefPath`) 및 게임 `Managed/`에 실제 존재하는 BCL API만 사용하는지 검증
+  - [ ] Mono 참조 구성(게임 `Managed/` 직접 참조, `netstandard2.1`) 및 게임 `Managed/`에 실제 존재하는 BCL API만 사용하는지 검증
 - [ ] `EMUI.Core` (O5Kit 기반):
   - [ ] 루트 Canvas + **창별 중첩 `Canvas` 격리**(`sub_canvas_per_window`)
   - [ ] Linear / Gamma 색공간 보정 엔진 (`CanvasRenderer.SetColor` + 사용 가능 시 `vertexColorAlwaysGammaSpace`)
@@ -80,7 +79,6 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [ ] 시맨틱 테마 엔진(`@color.*` 토큰 해석, Dark/Light/High-Contrast 내장)
 - [ ] `EMUI.Host`:
   - [ ] MelonLoader 진입점, 중앙 런처 바(트레이, 검색, Pin, 열림 상태 뱃지)
-  - [ ] 게임플레이 보호(레벨 플레이 중 단축키·창 입력 비활성, 게임 상태 읽기 전용 조회)
   - [ ] `Player.log` modded 표기
   - [ ] 전역 EMUI 설정 창(스케일, 테마, 언어, 단축키, Host 전역 최적화 옵션, **개발자 모드 토글**)
   - [ ] **개발자 모드 전용** 내장 경량 UI 프로파일러 (창별 GameObject 수 · 리빌드 ms · 더티 틱 횟수 · EMUI GC 할당량) 및 인게임 핫리로드 파일 감시/IPC 수신기
@@ -92,7 +90,6 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 - 더미 모드 3개를 동시에 열어 드래그/포커스/닫기/예외 격리 테스트 통과.
 - 창 3개를 연 채 60초 유휴: 프로파일러 기준 **EMUI 더티 틱 0회, EMUI 어셈블리 GC 할당 0 B**.
 - 창 10개를 연 채 유휴: 프레임당 EMUI CPU 시간 **0.1 ms 미만** (초기 목표, Phase 0 기준선으로 확정).
-- 레벨 플레이 중 단축키·클릭이 EMUI에 소비되지 않음을 수동 테스트로 확인.
 
 ---
 
@@ -110,7 +107,7 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [ ] `ConditionalUI` (`enable_if` / `visible_if` 정적 평가기, 유효성 검증 롤백)
   - [ ] `I18n` (`@key` O(1) 조회 + ADOFAI 언어 변경 자동 동기화, 읽기 전용 조회)
   - [ ] `AutoPersist` (디바운스 JSON 저장/로드)
-  - [ ] `HotkeyManager` (중앙 단축키 테이블, 충돌 감지/재바인딩, 입력 포커스 시 키 차단 — 플레이 중 제외)
+  - [ ] `HotkeyManager` (중앙 단축키 테이블, 충돌 감지/재바인딩, 입력 포커스 시 키 차단)
   - [ ] *(확장)* `MathEval` (O5Kit `Eval` 기반, 숫자 입력칸 사칙연산 & 상수 `PI`), `Profiles` (Import/Export), `UndoRedo` (`Ctrl+Z`/`Ctrl+Y`), `Tween`
 - [ ] `samples/SampleMod.HubLinked` & `samples/SampleMod.Embedded` 구현 및 빌드 크기/메모리 벤치마크
 

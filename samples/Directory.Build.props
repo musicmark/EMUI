@@ -1,0 +1,13 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../Directory.Build.props" />
+  <!-- 샘플(더미) 모드 공통: Bridge만 참조. Unity·O5Kit 타입을 직접 쓰지 않습니다. -->
+  <PropertyGroup>
+    <TargetFramework>$(EmuiRuntimeTfm)</TargetFramework>
+    <EmuiNeedsGame>true</EmuiNeedsGame>
+    <EmuiDeployDir>Mods</EmuiDeployDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EMUI.Bridge/EMUI.Bridge.csproj" Private="false" />
+    <Reference Include="MelonLoader"><HintPath>$(MelonLoaderPath)/MelonLoader.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

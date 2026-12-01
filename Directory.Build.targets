@@ -1,0 +1,7 @@
+<Project>
+  <!-- EmuiDeployDir(Mods 또는 UserLibs)이 지정된 프로젝트는 EmuiDeploy=true일 때 빌드 후 게임 폴더로 복사 -->
+  <Target Name="EmuiDeployToGame" AfterTargets="Build" Condition="'$(EmuiDeploy)' == 'true' and '$(EmuiDeployDir)' != '' and '$(GamePath)' != ''">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GamePath)/$(EmuiDeployDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="EMUI deploy: $(TargetFileName) -> $(GamePath)/$(EmuiDeployDir)" />
+  </Target>
+</Project>

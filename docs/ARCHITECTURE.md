@@ -9,7 +9,7 @@
 
 | 영역 | 확정된 결정 |
 |---|---|
-| **타겟 런타임 / 로더** | MelonLoader 전용 — **Mono (`netstandard2.0`) 단일 타겟**. ADOFAI(PC, Unity 6000.3)는 Mono 빌드이므로 IL2CPP 타겟은 범위에서 제외 |
+| **타겟 런타임 / 로더** | MelonLoader 전용 — **Mono (`netstandard2.1`) 단일 타겟**. ADOFAI(PC, Unity 6000.3)는 Mono 빌드이므로 IL2CPP 타겟은 범위에서 제외 |
 | **참고 프로젝트 & 라이선스** | **주 기반: `O5Kit`** (런타임 UI 툴킷 코드·구조·에셋), **생태계 참고: `EditorTabLib`** (배포·업데이트·등록 API 설계만, 코드 미사용). 라이선스는 **LGPL-3.0-or-later** + O5Kit 원작자 공동 개발자 표기 (MIT 전환은 보류, §8) |
 | **코어 아키텍처** | **하이브리드 1+2**: 초경량 공용 허브/브리지(`EMUI.Bridge` / `EMUI.Host`) + LVGL식 피처 선택 (허브 연동 모드: 사용 선언 검증 + Host 지연 활성화 / 소스 내장형: `#if` 선택 컴파일) |
 | **허브 & 다중 창 UX** | **독립 멀티 윈도우 + 런처 바(트레이)** — 런처가 모든 EMUI 모드를 한데 모으고, 각 모드 설정은 공용 `WindowManager` 위의 독립 플로팅 창으로 동시 실행 |
@@ -22,7 +22,7 @@
 | **선정된 Opt-in 생태계 모듈** | 모드별 크래시 격리 · 통합 단축키 충돌 감지/입력 차단 · 조건부 UI(`enable_if`/`visible_if`/검증 롤백) · 자동 설정 저장/프로필/Undo-Redo · 다국어(`@key` + ADOFAI 언어 동기화) · 가상 스크롤(`virtual_list`) · 수식 입력기(`math_eval`) · `.emui` 린터 & 시맨틱 테마 토큰(`@color.*`) |
 | **개발자 모드 한정 기능** | 전역 설정의 **개발자 모드(Developer Mode)** 토글 ON 시에만 **내장 경량 UI 프로파일러** 및 **인게임 핫리로드 수신기** 활성화 (OFF 시 오버헤드 0) |
 | **명시적 제외 범위** | ① 클릭 투과 인게임 HUD/오버레이 모드 (기존 오버레이 모드와 역할 중복) ② 최상위 공용 `PopupLayer` 포커스 스택 ③ 규정 안내용 강제 UI 배너. 단, 7BG 규정이 요구하는 **로그 modded 표기**는 Host가 수행 (`RUNTIME_AND_COMPLIANCE.md` §5) |
-| **게임플레이 보호** | 레벨 플레이 중에는 런처 단축키·EMUI 창 입력이 동작하지 않고 게임 입력을 소비하지 않음. 게임 상태는 읽기 전용으로만 조회(Harmony 패치 없음) (§5.1) |
+| **레벨 플레이 중 동작** | 런처와 EMUI 창은 레벨 플레이 중에도 그대로 동작함(의도된 동작). EMUI는 게임 입력을 주입하지 않으며 Harmony 패치를 쓰지 않음 (§5.1) |
 | **저장소 구성** | **단일 모노레포** (`C# EMUI Lib + MSBuild Task + Roslyn Generator + Svelte/Tauri Studio`). `repo/` 참고 저장소는 저장소·릴리스에서 제외 |
 
 ---
@@ -177,7 +177,7 @@ public partial class SpeedModSettings
 
 ### 5.1 중앙 런처 바 (Tray)
 - **단일 토글 단축키** (기본 `Ctrl+Shift+F10`, 유저 재바인딩 가능). UMM 등 기존 도구의 단축키와 겹치지 않게 수식키 조합을 기본으로 하며, 등록 시 충돌하면 경고합니다.
-- **게임플레이 보호**: ADOFAI는 거의 모든 키·클릭을 탭 입력으로 받으므로, **레벨 플레이 중(일시정지 아님)** 에는 런처 단축키를 무시하고 열린 EMUI 창의 입력 수신을 끕니다. EMUI는 게임 입력을 소비·주입하지 않습니다. 플레이 상태는 게임 객체를 **읽기 전용**으로 조회하며 Harmony 패치를 쓰지 않습니다. 일시정지·메뉴·에디터 화면에서는 정상 동작합니다.
+- **레벨 플레이 중 동작**: 런처 단축키와 EMUI 창은 메뉴·에디터·일시정지뿐 아니라 **레벨 플레이 중에도 동작**합니다(플레이 중 설정을 바꾸는 사용 사례를 위해 의도된 동작). ADOFAI는 대부분의 키·클릭을 탭 입력으로 받으므로, 플레이 중 단축키나 창 클릭이 판정에 들어갈 수 있다는 점을 사용자 안내에 적습니다. EMUI는 게임 입력을 주입하지 않으며 Harmony 패치를 쓰지 않습니다.
 - **모드 탐색**: 등록된 모든 EMUI 모드 목록, 실시간 검색, 즐겨찾기(Pin), 창 열림 상태 뱃지.
 - **멀티 윈도우 제어**:
   - 신규 창 오픈 시 기존 창과 겹치지 않는 스마트 캐스케이드 배치 + 화면 경계 클램핑.
@@ -189,7 +189,7 @@ public partial class SpeedModSettings
 
 ### 5.2 Opt-in 생태계 시스템 (`EMUI.Systems`)
 - **모드별 크래시 격리 (`fault_isolation`)**: 창별 Mount/Bind/Callback/Tick을 `try/catch` 경계로 보호하여 특정 모드 예외 발생 시 해당 창 내부만 에러 카드(요약/스택 복사/재시도)로 전환, 허브와 타 모드는 무중단 유지.
-- **통합 단축키 충돌 감지 & 입력 차단 (`hotkey_manager`)**: 모든 모드의 단축키를 중앙 등록해 충돌 즉시 감지/재바인딩 제공, `InputField` 포커스 중 게임 키 및 타 모드 단축키 차단. 입력 차단은 EMUI 창이 입력을 받을 수 있는 상태(플레이 중이 아님)에서만 적용되어 게임플레이 입력에 영향을 주지 않습니다.
+- **통합 단축키 충돌 감지 & 입력 차단 (`hotkey_manager`)**: 모든 모드의 단축키를 중앙 등록해 충돌 즉시 감지/재바인딩 제공, `InputField` 포커스 중 게임 키 및 타 모드 단축키 차단. 입력 차단은 EMUI 입력칸에 포커스가 있을 때만 적용됩니다.
 - **자동 설정 저장 · 프로필 · Undo/Redo (`auto_persist`, `profiles`, `undo_redo`)**: `UserData/EMUI/<ModId>/settings.json` 디바운스 자동 저장, 프로필 전환/클립보드 Import·Export, `Ctrl+Z`/`Ctrl+Y` 히스토리 스택.
 - **다국어 & ADOFAI 언어 자동 동기화 (`i18n`)**: `@key` 정수 인덱스 조회, 게임 언어 변경 시 열려 있는 창 즉시 갱신(누락 키는 `default_lang` 폴백). 게임 언어는 읽기 전용으로만 조회합니다.
 - **가상 스크롤 & 수식 입력기 (`virtual_list`, `math_eval`)**: 대량 리스트 셀 풀링 렌더링 및 숫자 입력칸 사칙연산(`1+2*PI`) 지원.
@@ -246,8 +246,8 @@ EMUI/
 ## 8. 참고 프로젝트 정책
 
 ### 8.1 `O5Kit` — 주 기반
-- **기반으로 삼는 것**: 런타임 uGUI 툴킷 구조(`O5Context`/`O5WindowManager` 계열의 창·컨텍스트 모델), 컨트롤 구현, 테마, 9-slice 도형·아이콘 에셋, Mono 런타임 주의사항(`netstandard2.0` 참조, BCL API 함정), Linear 색공간 보정 방식, 수식 평가(`Eval`) 설계.
-- **가져오지 않는 것**: `src/O5Kit/Input` 중 `UniverseLib`(LGPL-2.1, 제3자) 파생 부분 — EMUI 입력 처리는 별도 구현. IL2CPP 전용 코드.
+- **기반으로 삼는 것**: 런타임 uGUI 툴킷 구조(`O5Context`/`O5WindowManager` 계열의 창·컨텍스트 모델), 컨트롤 구현, 테마, 9-slice 도형·아이콘 에셋, Mono 런타임 주의사항(BCL API 함정), Linear 색공간 보정 방식, 수식 평가(`Eval`) 설계.
+- **포함 방식**: `external/O5Kit` 서브모듈(고정 커밋) 소스를 `EMUI.Core` 어셈블리로 그대로 컴파일합니다. 다른 모드가 쓰는 `O5Kit.{major}.{minor}.dll`과 정적 상태(`O5Object.TickAll`, 단축키 등)를 공유하지 않기 위해 어셈블리 이름을 분리했습니다. `src/O5Kit/Input`의 `UniverseLib` 파생 코드는 **LGPL-2.1-or-later**(파일 헤더 기준)라 LGPL-3.0-or-later인 EMUI에 포함할 수 있으므로 함께 컴파일합니다. IL2CPP 전용 코드는 `#if IL2CPP`로 제외됩니다.
 - **EMUI가 다르게 가는 부분**: O5Kit은 minor마다 어셈블리 이름을 바꾸는 사이드바이사이드 방식이지만, EMUI는 중앙 런처를 위해 **단일 Host + major 단위 동결 ABI**를 씁니다(`RUNTIME_AND_COMPLIANCE.md` §4).
 - **라이선스 조건**: O5Kit은 LGPL-3.0-or-later이며 저작권자는 modlist-org 기여자(커밋 기준 Kkitut 대부분, koren 1건: `Factory/O5FactorySliderInput.cs`, `Input/OS/Impl/MacOsApi.cs`)입니다.
   - **현재 결정**: EMUI 전체를 **LGPL-3.0-or-later**로 배포하고, O5Kit 원작자를 공동 개발자로 표기합니다. 같은 라이선스이므로 O5Kit 코드를 별도 허락 없이 기반으로 쓸 수 있으며, 파생 파일에는 O5Kit 저작권 표기를 유지합니다.

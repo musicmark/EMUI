@@ -1,0 +1,35 @@
+<Project>
+  <!-- 개인 경로(GamePath 등)는 Directory.Build.props.user에 둡니다 (.gitignore). 예시: Directory.Build.props.user.example -->
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.props.user" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.props.user')" />
+
+  <PropertyGroup>
+    <EmuiVersion>0.1.0</EmuiVersion>
+    <Version>$(EmuiVersion)</Version>
+    <Authors>musicmark; O5Kit authors (modlist-org)</Authors>
+    <Copyright>Copyright (C) 2026 EMUI contributors; portions Copyright (C) 2026 modlist-org contributors</Copyright>
+    <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+    <LangVersion>preview</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Deterministic>true</Deterministic>
+
+    <!-- ADOFAI (Unity 6000.3) Managed/ 어셈블리는 netstandard 2.1을 참조하므로 런타임 프로젝트는 netstandard2.1 -->
+    <EmuiRuntimeTfm>netstandard2.1</EmuiRuntimeTfm>
+    <GameData Condition="'$(GameData)' == ''">A Dance of Fire and Ice_Data</GameData>
+    <ManagedPath Condition="'$(ManagedPath)' == ''">$(GamePath)/$(GameData)/Managed</ManagedPath>
+    <MelonLoaderPath Condition="'$(MelonLoaderPath)' == ''">$(GamePath)/MelonLoader/net35</MelonLoaderPath>
+    <O5KitSrc>$(MSBuildThisFileDirectory)external/O5Kit/src/O5Kit</O5KitSrc>
+  </PropertyGroup>
+
+  <!-- 게임·로더 어셈블리는 컴파일 전용 (재배포 금지) -->
+  <ItemDefinitionGroup>
+    <Reference><Private>false</Private></Reference>
+  </ItemDefinitionGroup>
+
+  <Target Name="EmuiCheckGamePath" BeforeTargets="ResolveAssemblyReferences" Condition="'$(EmuiNeedsGame)' == 'true'">
+    <Error Condition="'$(GamePath)' == '' or !Exists('$(ManagedPath)/UnityEngine.CoreModule.dll')"
+           Text="GamePath가 설정되지 않았거나 잘못되었습니다. Directory.Build.props.user.example을 Directory.Build.props.user로 복사해 ADOFAI 설치 경로를 지정하세요. (현재: '$(GamePath)')" />
+  </Target>
+</Project>

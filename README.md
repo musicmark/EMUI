@@ -15,7 +15,7 @@
 ### 아키텍처 & 로드맵 (`docs/`)
 - **[아키텍처 설계서 (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** — 확정된 전체 설계 결정, Hybrid 1+2 구조, 중앙 런처 바 & 멀티 윈도우 UX, `EMUI Studio` 설계, 참고 프로젝트 정책, 모노레포 구조
 - **[단계별 구현 로드맵 (`docs/ROADMAP.md`)](docs/ROADMAP.md)** — Phase 0~4 마일스톤, 작업 분해, 측정 가능한 완료 기준(Exit Criteria)
-- **[런타임 기술 불변식 & 규정 체크리스트 (`docs/RUNTIME_AND_COMPLIANCE.md`)](docs/RUNTIME_AND_COMPLIANCE.md)** — Mono(`netstandard2.0`) 기술 규칙, 단일 Host 버전 정책, 게임플레이 입력 정책, 7BG 모딩 규정 검증 체크리스트, 라이선스 & 출처 관리
+- **[런타임 기술 불변식 & 규정 체크리스트 (`docs/RUNTIME_AND_COMPLIANCE.md`)](docs/RUNTIME_AND_COMPLIANCE.md)** — Mono(`netstandard2.1`) 기술 규칙, 단일 Host 버전 정책, 7BG 모딩 규정 검증 체크리스트, 라이선스 & 출처 관리
 
 ### 자체 포맷 & 설정 명세 (`spec/`)
 - **[`.emui` / `.emuib` 포맷 명세 (`spec/EMUI_FORMAT.md`)](spec/EMUI_FORMAT.md)** — TOML 1.0 서브셋 문법, 형제 순서 규칙, 위젯/레이아웃 스키마, 조건식 타입 규칙, `@key` 다국어, `@color.*` 시맨틱 테마 토큰, 린터 진단 코드, `.emuib` 바이너리 레이아웃 & 바이트코드
@@ -29,8 +29,23 @@
 - **라이선스**: **[LGPL-3.0-or-later](LICENSE)** (`SPDX-License-Identifier: LGPL-3.0-or-later`). EMUI 런타임은 같은 라이선스의 `O5Kit`을 기반으로 하며, `O5Kit` 원작자는 공동 개발자로 표기합니다 (상세: [`docs/RUNTIME_AND_COMPLIANCE.md` §6](docs/RUNTIME_AND_COMPLIANCE.md)).
   - LGPL-3.0은 GPL-3.0에 추가 허가를 더한 형태이므로 [`LICENSE`](LICENSE)(LGPL-3.0)와 [`COPYING`](COPYING)(GPL-3.0)을 함께 배포합니다. EMUI DLL을 배포하는 모드는 두 파일과 EMUI 소스 링크를 함께 제공해야 합니다. EMUI를 참조만 하는 모드는 자체 라이선스를 자유롭게 정할 수 있습니다.
   - MIT 전환은 보류 중입니다. 추후 `O5Kit` 저작권자 전원의 서면 허락을 받으면 재검토합니다.
-  - 제3자 코드(`UniverseLib` 파생 입력 처리 등)는 EMUI로 가져오지 않습니다.
+  - O5Kit 안의 `UniverseLib` 파생 입력 코드(LGPL-2.1-or-later)도 같은 조건으로 포함됩니다 ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
   - 번들 폰트(OFL-1.1)·에셋의 고지는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 기록하며, 릴리스 패키지에 함께 포함합니다.
 - **참고 저장소**: [`repo/`](repo)는 로컬 참고용이며 EMUI 저장소·릴리스에 **포함하지 않습니다** (`.gitignore`로 제외).
 - **AI 도구 사용 고지**: 본 프로젝트의 문서와 코드 일부는 AI 도구의 도움을 받아 작성되며, 공개 전 사람이 검토합니다 (7BG UGC 규정의 AI 생성물 고지 항목).
 - **모딩 안정성 안내**: 서드파티 모드 및 모드 로더는 게임 크래시를 일으키거나 안정성에 영향을 줄 수 있습니다. **ADOFAI가 업데이트되면 모드 로더를 삭제**하고, 호환 버전이 확인된 뒤 다시 설치하세요. EMUI와 이를 사용하는 모드는 7th Beat Games와 무관하며, 7th Beat Games는 이로 인한 문제에 책임지지 않습니다.
+
+---
+
+## 빌드 (Phase 0)
+
+```powershell
+git clone --recurse-submodules https://github.com/musicmark/EMUI
+cd EMUI
+copy Directory.Build.props.user.example Directory.Build.props.user   # GamePath를 ADOFAI 설치 경로로 수정
+dotnet build EMUI.sln -c Release
+```
+
+- 필요: .NET SDK 9 이상, ADOFAI(Mono) + MelonLoader 0.7.x 설치본(참조 어셈블리용).
+- 배포: `EMUI.Bridge.1.dll`·`EMUI.Core.dll` → `UserLibs/`, `EMUI.Host.dll`(+ 샘플 모드) → `Mods/`. `Directory.Build.props.user`에서 `EmuiDeploy=true`면 빌드 후 자동 복사합니다.
+- 런처 열기: `Ctrl+Shift+F10`. 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기).

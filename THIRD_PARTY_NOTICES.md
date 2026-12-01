@@ -8,7 +8,7 @@ EMUI 릴리스 패키지에 포함되거나 EMUI 소스가 기반으로 삼은 �
 - 출처: https://github.com/modlist-org/O5Kit
 - 저작권: Copyright (C) 2026 modlist-org contributors (주 기여자: Kkitut; 기여자: koren)
 - 라이선스: LGPL-3.0-or-later — EMUI도 같은 라이선스로 배포
-- 사용 범위: EMUI 런타임(`EMUI.Core` / `EMUI.Controls` / `EMUI.Host`)의 기반 코드. 파생 파일은 원래 저작권 표기를 유지.
+- 사용 범위: `external/O5Kit` 서브모듈(커밋 `a4b9f75`, v1.1.0) 소스를 `EMUI.Core.dll`로 컴파일. 원본 파일과 저작권 표기를 수정 없이 사용.
 - 크레딧: O5Kit 원작자를 EMUI 공동 개발자로 표기.
 - MIT 재라이선스 허락 기록: _(보류 — 전환 시에만 필요)_
 
@@ -24,7 +24,15 @@ EMUI 릴리스 패키지에 포함되거나 EMUI 소스가 기반으로 삼은 �
 - 라이선스: SIL Open Font License 1.1
 - 조건: OFL 원문을 폰트와 함께 배포.
 
+## UniverseLib 파생 입력 코드 — 확정
+- 출처: https://github.com/sinai-dev/UniverseLib (O5Kit `src/O5Kit/Input`을 통해 포함)
+- 라이선스: LGPL-2.1-or-later (파일 헤더 기준) — LGPL-3.0-or-later로 결합 배포
+- 조건: 원래 저작권·라이선스 헤더 유지
+
+## GTweens — 확정
+- 출처: https://github.com/Guillemsc/GTweens (커밋 `95debdd`, O5Kit `src/O5Kit/ThirdParty/GTweens` 패치 스냅샷을 통해 포함)
+- 라이선스: MIT — 원 저작권 고지와 MIT 원문을 함께 배포
+
 ## 사용하지 않는 항목 (기록용)
-- **UniverseLib** (LGPL-2.1, sinai-dev): `O5Kit/src/O5Kit/Input`의 일부가 파생됨. 제3자 저작물이고 LGPL-2.1 → LGPL-3.0 결합 조건을 별도로 확인해야 하므로, EMUI는 해당 코드를 가져오지 않고 입력 처리를 새로 작성합니다.
 - **EditorTabLib** (tjwogud, 라이선스 미표기): 생태계 설계(배포·업데이트·등록 API)만 참고하며 코드는 사용하지 않습니다.
-- **LitMotion / GTweens** (MIT): EMUI `tween` 모듈이 이를 포함하게 되면 MIT 고지를 여기에 추가합니다.
+- **LitMotion** (MIT): O5Kit에서도 기본 비활성(`LITMOTION` 미정의)이라 EMUI에 포함되지 않습니다.
