@@ -1,0 +1,12 @@
+# 로컬 참고용 외부 저장소 (O5Kit: LGPL-3.0-or-later, EditorTabLib: 라이선스 미표기) — EMUI 저장소·릴리스에 포함하지 않음
+/repo/
+
+# .NET
+bin/
+obj/
+*.user
+Directory.Build.props.user
+
+# Studio
+studio/node_modules/
+studio/src-tauri/target/
