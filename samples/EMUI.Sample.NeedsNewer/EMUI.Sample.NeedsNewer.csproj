@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 계약 minor 검증용: 설치된 Bridge보다 높은 계약(1.9)을 요구하는 모드. 런처에 "EMUI 업데이트 필요"로 표시되어야 합니다. -->
+  <PropertyGroup>
+    <AssemblyName>EMUI.Sample.NeedsNewer</AssemblyName>
+  </PropertyGroup>
+</Project>

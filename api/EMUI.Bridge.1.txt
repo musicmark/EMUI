@@ -16,9 +16,24 @@ EMUI.Bridge.EmuiBindContext::Clear() : System.Void
 EMUI.Bridge.EmuiBindContext::SetTooltip(System.Int32, System.Func<System.String>) : System.Void
 EMUI.Bridge.EmuiBindContext::TryGetTooltip(System.Int32, System.Func`1[[System.String, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&) : System.Boolean
 EMUI.Bridge.EmuiContract::Major : System.Int32 = 1
-EMUI.Bridge.EmuiContract::Minor : System.Int32 = 0
+EMUI.Bridge.EmuiContract::Minor : System.Int32 = 1
 EMUI.Bridge.EmuiContract::Satisfies(System.Version) : System.Boolean
 EMUI.Bridge.EmuiContract::Version : System.Version { get; }
+EMUI.Bridge.EmuiHotkey::Combo : System.String { get; set; }
+EMUI.Bridge.EmuiHotkey::DefaultCombo : System.String { get; }
+EMUI.Bridge.EmuiHotkey::DisplayName : System.String { get; }
+EMUI.Bridge.EmuiHotkey::HasConflict : System.Boolean { get; set; }
+EMUI.Bridge.EmuiHotkey::Id : System.String { get; }
+EMUI.Bridge.EmuiHotkey::ModId : System.String { get; }
+EMUI.Bridge.EmuiHotkey::OnPressed : System.Action { get; }
+EMUI.Bridge.EmuiHotkeys::All : System.Collections.Generic.IReadOnlyList<EMUI.Bridge.EmuiHotkey> { get; }
+EMUI.Bridge.EmuiHotkeys::HostNotifyChanged() : System.Void
+EMUI.Bridge.EmuiHotkeys::HostSetTextInputFocused(System.Boolean) : System.Void
+EMUI.Bridge.EmuiHotkeys::IsTextInputFocused : System.Boolean { get; }
+EMUI.Bridge.EmuiHotkeys::Register(System.String, System.String, System.String, System.String, System.Action) : EMUI.Bridge.EmuiHotkey
+EMUI.Bridge.EmuiHotkeys::Unregister(System.String, System.String) : System.Boolean
+EMUI.Bridge.EmuiHotkeys::UnregisterAll(System.String) : System.Int32
+EMUI.Bridge.EmuiHotkeys::event Changed : System.Action
 EMUI.Bridge.EmuiModDescriptor::.ctor(System.String, System.String)
 EMUI.Bridge.EmuiModDescriptor::DisplayName : System.String { get; }
 EMUI.Bridge.EmuiModDescriptor::Features : System.Collections.Generic.IReadOnlyList<System.String> { get; set; }
@@ -81,6 +96,8 @@ class EMUI.Attributes.EmuiValidateAttribute : System.Attribute
 class EMUI.Attributes.EmuiWindowAttribute : System.Attribute
 class EMUI.Bridge.EmuiBindContext
 class EMUI.Bridge.EmuiContract
+class EMUI.Bridge.EmuiHotkey
+class EMUI.Bridge.EmuiHotkeys
 class EMUI.Bridge.EmuiModDescriptor
 class EMUI.Bridge.EmuiRegistry
 class EMUI.Bridge.EmuiRegistryExtensions

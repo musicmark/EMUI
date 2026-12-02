@@ -17,7 +17,11 @@ namespace EMUI.Bridge {
         /// <summary>런처 바와 창 제목에 표시할 이름.</summary>
         public string DisplayName { get; }
 
-        /// <summary>이 모드가 빌드된 계약 버전. 기본값은 빌드 시점의 <see cref="EmuiContract.Version"/>.</summary>
+        /// <summary>
+        /// 이 모드가 요구하는 계약 버전. 기본값은 실행 중인 Bridge의 버전(항상 만족)입니다.
+        /// 새 minor API를 쓰는 모드는 빌드 시점 값을 넣으세요: <c>RequiredContract = new Version(EmuiContract.Major, EmuiContract.Minor)</c>
+        /// (const라 빌드 시점 값이 모드 DLL에 고정됨). [EmuiWindow] 생성 코드는 이를 자동으로 넣습니다.
+        /// </summary>
         public Version RequiredContract { get; set; } = EmuiContract.Version;
 
         /// <summary>창 초기 크기 (px).</summary>

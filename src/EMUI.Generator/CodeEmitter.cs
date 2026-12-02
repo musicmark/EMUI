@@ -73,11 +73,17 @@ namespace EMUI.Generator {
             o.Line();
             o.Line($"public static global::EMUI.Bridge.EmuiModDescriptor EmuiDescriptor {{ get; }} = new global::EMUI.Bridge.EmuiModDescriptor({Str(modId)}, {Str(display)})");
             o.Line("{");
+            // 빌드 시점의 계약 버전 (const라 모드 DLL에 고정). 더 낮은 Bridge에서는 "EMUI 업데이트 필요"로 표시됩니다.
+            o.Line("    RequiredContract = new global::System.Version(global::EMUI.Bridge.EmuiContract.Major, global::EMUI.Bridge.EmuiContract.Minor),");
             if (doc.Window.TryGetValue("size", out var size) && size.Value.Kind == TomlKind.Array && size.Value.Items.Count == 2) {
                 o.Line($"    Width = {size.Value.Items[0].Integer}f,");
                 o.Line($"    Height = {size.Value.Items[1].Integer}f,");
             }
-            var features = doc.UsedControls.Concat(doc.UsedSystems).OrderBy(x => x, StringComparer.Ordinal);
+            // hub-linked 사용 선언: emui.conf 해석 결과(활성 피처)가 있으면 그것을, 없으면 .emui에서 실제 쓰인 피처를 전달합니다.
+            // Host는 이 목록의 모듈만 지연 활성화합니다 (spec/EMUI_CONFIG.md §2).
+            var features = config != null
+                ? config.Controls.Concat(config.Systems).Where(kv => kv.Value.Enabled).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
+                : doc.UsedControls.Concat(doc.UsedSystems).OrderBy(x => x, StringComparer.Ordinal);
             o.Line($"    Features = new string[] {{ {string.Join(", ", features.Select(Str))} }},");
             bool Opt(string key) => config == null || !config.Optimize.TryGetValue(key, out var f) ? EMUI.Format.Config.EmuiFeatures.OptimizeDefaults[key] : f.Enabled;
             o.Line($"    Hints = new global::EMUI.Bridge.EmuiWindowHints {{ LazyMount = {B(Opt("lazy_mount"))}, UnmountOnClose = {B(Opt("unmount_on_close"))}, ObjectPool = {B(Opt("object_pool"))}, SubCanvasPerWindow = {B(Opt("sub_canvas_per_window"))} }},");

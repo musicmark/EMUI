@@ -30,9 +30,10 @@ namespace EMUI.Sample.Settings {
 
         public static global::EMUI.Bridge.EmuiModDescriptor EmuiDescriptor { get; } = new global::EMUI.Bridge.EmuiModDescriptor("com.example.speedmod", "Speed Mod")
         {
+            RequiredContract = new global::System.Version(global::EMUI.Bridge.EmuiContract.Major, global::EMUI.Bridge.EmuiContract.Minor),
             Width = 520f,
             Height = 440f,
-            Features = new string[] { "button", "card", "conditional_ui", "dropdown", "i18n", "input_field", "math_eval", "separator", "slider", "toggle", "tooltip" },
+            Features = new string[] { "auto_persist", "button", "card", "conditional_ui", "dropdown", "fault_isolation", "hotkey_manager", "i18n", "input_field", "label", "math_eval", "separator", "slider", "toggle", "tooltip" },
             Hints = new global::EMUI.Bridge.EmuiWindowHints { LazyMount = true, UnmountOnClose = true, ObjectPool = true, SubCanvasPerWindow = true },
         };
         private static readonly int[] __emuiPersistSlots = { Ids.TglEnabled, Ids.SldSpeed, Ids.DdMode };

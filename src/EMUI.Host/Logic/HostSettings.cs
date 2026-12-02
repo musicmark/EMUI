@@ -10,17 +10,22 @@ namespace EMUI.Host.Logic {
     /// <summary>전역 EMUI 설정 (UserData/EMUI/host.json).</summary>
     public sealed class HostSettings {
         public const float MinScale = 0.5f, MaxScale = 2f;
-        public static readonly string[] Themes = { "dark", "light", "overlayer" };
+        public static readonly string[] Themes = { "dark", "light", "overlayer", "high_contrast" };
 
         public float UiScale { get; set; } = 1f;
         public string Theme { get; set; } = "dark";
         /// <summary>"auto" = 문서의 default_lang (ADOFAI 언어 동기화는 i18n 모듈에서).</summary>
         public string Language { get; set; } = "auto";
-        public string ToggleKey { get; set; } = "Ctrl+Shift+F10";
+        /// <summary>런처 단축키. 기본 Ctrl+G: ADOFAI 레벨 에디터·메뉴 단축키와 겹치지 않는 조합 (Ctrl+U 등은 에디터가 사용).</summary>
+        public string ToggleKey { get; set; } = "Ctrl+G";
         public bool DeveloperMode { get; set; }
         /// <summary>Host 전역 최적화: 열린 창이 없으면 틱을 건너뜀.</summary>
         public bool EventDrivenTick { get; set; } = true;
         public List<string> Pinned { get; } = new List<string>();
+        /// <summary>단축키 재지정: "modId/id" → 조합 ("" = 해제).</summary>
+        public Dictionary<string, string> HotkeyOverrides { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>ADOFAI 언어를 따를지 ("auto"일 때). false면 문서 default_lang.</summary>
+        public bool FollowGameLanguage { get; set; } = true;
 
         public string ToJson() {
             var sb = new StringBuilder("{\n");
@@ -30,7 +35,9 @@ namespace EMUI.Host.Logic {
             sb.Append("  \"toggle_key\": ").Append(Q(ToggleKey)).Append(",\n");
             sb.Append("  \"developer_mode\": ").Append(DeveloperMode ? "true" : "false").Append(",\n");
             sb.Append("  \"event_driven_tick\": ").Append(EventDrivenTick ? "true" : "false").Append(",\n");
-            sb.Append("  \"pinned\": [").Append(string.Join(", ", Pinned.Select(Q))).Append("]\n}\n");
+            sb.Append("  \"follow_game_language\": ").Append(FollowGameLanguage ? "true" : "false").Append(",\n");
+            sb.Append("  \"pinned\": [").Append(string.Join(", ", Pinned.Select(Q))).Append("],\n");
+            sb.Append("  \"hotkeys\": {").Append(string.Join(", ", HotkeyOverrides.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => Q(k.Key) + ": " + Q(k.Value)))).Append("}\n}\n");
             return sb.ToString();
         }
 
@@ -44,6 +51,9 @@ namespace EMUI.Host.Logic {
             if (d.TryGetValue("toggle_key", out var tk) && tk is string tks && KeyCombo.TryParse(tks, out _)) s.ToggleKey = tks;
             if (d.TryGetValue("developer_mode", out var dm) && dm is bool dmb) s.DeveloperMode = dmb;
             if (d.TryGetValue("event_driven_tick", out var et) && et is bool etb) s.EventDrivenTick = etb;
+            if (d.TryGetValue("follow_game_language", out var fg) && fg is bool fgb) s.FollowGameLanguage = fgb;
+            if (d.TryGetValue("hotkeys", out var hk) && hk is Dictionary<string, object?> hd)
+                foreach (var kv in hd) if (kv.Value is string hv && (hv.Length == 0 || KeyCombo.TryParse(hv, out _))) s.HotkeyOverrides[kv.Key] = hv;
             if (d.TryGetValue("pinned", out var pn) && pn is List<object?> list) foreach (var p in list) if (p is string ps) s.Pinned.Add(ps);
             return s;
         }

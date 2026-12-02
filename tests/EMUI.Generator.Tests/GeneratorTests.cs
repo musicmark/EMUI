@@ -107,7 +107,8 @@ public class SpeedModSampleTests {
 
         Assert.Equal("com.example.speedmod", w.Descriptor.ModId);
         Assert.Equal(520f, w.Descriptor.Width);
-        Assert.Equal(new[] { "button", "card", "conditional_ui", "dropdown", "i18n", "input_field", "math_eval", "separator", "slider", "toggle", "tooltip" }, w.Descriptor.Features);
+        // hub-linked 사용 선언 = emui.conf 해석 결과(standard 프리셋 + 개별 지정 + auto_detect)
+        Assert.Equal(new[] { "auto_persist", "button", "card", "conditional_ui", "dropdown", "fault_isolation", "hotkey_manager", "i18n", "input_field", "label", "math_eval", "separator", "slider", "toggle", "tooltip" }, w.Descriptor.Features);
         Assert.True(w.Descriptor.Hints.SubCanvasPerWindow);
         Assert.Equal(new[] { Id("TglEnabled"), Id("SldSpeed"), Id("DdMode") }, w.PersistSlots);
 

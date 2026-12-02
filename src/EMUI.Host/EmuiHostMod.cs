@@ -11,6 +11,8 @@ using EMUI.Format;
 using EMUI.Host;
 using EMUI.Host.Logic;
 using EMUI.Host.Runtime;
+using EMUI.Host.Systems;
+using HarmonyLib;
 using MelonLoader;
 using MelonLoader.Utils;
 using EMUI.O5Kit.Core;
@@ -28,7 +30,7 @@ namespace EMUI.Host {
     /// 창별 예외 격리, 전역 설정, 개발자 모드(프로파일러·핫리로드), modded 로그 표기.
     /// </summary>
     public sealed class EmuiHostMod : MelonMod, IEmuiHostSink {
-        public const string HostVersion = "0.2.0";
+        public const string HostVersion = "0.3.0";
 
         private sealed class ModEntry {
             public ModEntry(IEmuiWindowProvider provider) { Provider = provider; }
@@ -42,6 +44,9 @@ namespace EMUI.Host {
             public string? SourceOverride;           // 핫리로드된 .emui
             public readonly List<O5Object> Controls = new List<O5Object>();
             public string? Fault;                     // 에러 카드 표시 중이면 메시지
+            public bool Hidden;                       // 최소화 또는 unmount_on_close = false로 닫힘 (마운트 유지)
+            public bool HiddenByLauncher;             // 런처를 닫으면서 함께 숨김 → 런처를 열면 복원
+            public float SaveDue = -1f;               // auto_persist 저장 예정 시각
         }
 
         private readonly List<ModEntry> _mods = new List<ModEntry>();
@@ -51,7 +56,7 @@ namespace EMUI.Host {
 
         private HostSettings _settings = new HostSettings();
         private string _settingsPath = "";
-        private KeyCode _toggleKey = KeyCode.F10;
+        private KeyCode _toggleKey = KeyCode.G;
         private KeyCombo _toggleCombo = null!;
 
         private O5Context? _ctx;
@@ -64,6 +69,7 @@ namespace EMUI.Host {
         private bool _launcherDirty;
         private O5Window? _focused;
         private TMPro.TextMeshProUGUI? _profilerText;
+        private bool _settingsHiddenByLauncher, _profilerHiddenByLauncher;
 
         // 성능 측정
         private bool _perf;
@@ -72,6 +78,15 @@ namespace EMUI.Host {
         private int _frames, _skippedTicks;
         private float _nextReport, _openAllAt = -1f;
         private bool _themeTest;
+
+        // Phase 3 시스템
+        private HotkeyService? _hotkeys;
+        private WindowLayers? _layers;
+        private bool _stackDirty = true;
+        private bool _textFocused, _phase3Test;
+        private System.Reflection.FieldInfo? _gameLangField;
+        private string? _gameLangTag;
+        private float _nextLangPoll;
 
         // 핫리로드
         private FileSystemWatcher? _watcher;
@@ -86,17 +101,31 @@ namespace EMUI.Host {
             _perf = args.Any(a => string.Equals(a, "--emui-perf", StringComparison.OrdinalIgnoreCase));
             if (args.Any(a => string.Equals(a, "--emui-open-all", StringComparison.OrdinalIgnoreCase))) _openAllAt = 5f;
             _themeTest = args.Any(a => string.Equals(a, "--emui-theme-test", StringComparison.OrdinalIgnoreCase));
+            _phase3Test = args.Any(a => string.Equals(a, "--emui-phase3-test", StringComparison.OrdinalIgnoreCase));
 
             _settingsPath = Path.Combine(Path.Combine(MelonEnvironment.UserDataDirectory, "EMUI"), "host.json");
             try { _settings = HostSettings.FromJson(File.Exists(_settingsPath) ? File.ReadAllText(_settingsPath) : null); }
             catch (Exception e) { MelonLogger.Warning($"[EMUI] host.json 읽기 실패, 기본값 사용: {e.Message}"); }
             ApplyToggleKey();
 
-            _ctx = new O5Context(config: new O5Config { UIScale = _settings.UiScale }, theme: ThemeFor(_settings.Theme));
+            _ctx = new O5Context(config: new O5Config { UIScale = _settings.UiScale }, theme: Themes.For(_settings.Theme));
             _root = new GameObject("EMUI.Host");
             UnityEngine.Object.DontDestroyOnLoad(_root);
             _windows = O5WindowManager.Create(_ctx, _root.transform, "EMUI.Windows");
+            // 창별 중첩 Canvas 정렬 + 모든 창 위의 팝업 레이어(툴팁·색 선택 팝업)
+            _layers = new WindowLayers(_windows.Canvas);
+            _ctx.Tooltip.Initialize(_layers.Popups);
+            // 휠 스크롤은 커서 아래 맨 앞 EMUI 창의 스크롤 뷰만 받습니다 (겹친 뒤 창이 함께 스크롤되지 않도록).
+            EMUI.O5Kit.Behaviour.UIScrollController.WheelFilter = AllowWheel;
             CreateLauncher();
+
+            // hotkey_manager: 입력칸 포커스 중 게임·다른 모드 키 차단 (Harmony) + 중앙 단축키 테이블
+            try { InputGate.Install(_root.transform); }
+            catch (Exception e) { MelonLogger.Error($"[EMUI] Input gate install failed: {e}"); }
+            _hotkeys = new HotkeyService(_settings, () => _settings.ToggleKey);
+            // i18n: ADOFAI 언어는 RDString.language(정적 필드)를 읽기만 합니다. 게임 업데이트로 없어지면 문서 기본 언어를 씁니다.
+            _gameLangField = AccessTools.Field(AccessTools.TypeByName("RDString"), "language");
+            _gameLangTag = ReadGameLanguage();
 
             if (!EmuiRegistry.AttachHost(this, HostVersion)) {
                 MelonLogger.Error($"[EMUI] Another EMUI Host ({EmuiRegistry.HostVersion}) is already attached. This copy stays idle.");
@@ -108,9 +137,11 @@ namespace EMUI.Host {
 
         public override void OnDeinitializeMelon() {
             EmuiRegistry.DetachHost(this);
+            EMUI.O5Kit.Behaviour.UIScrollController.WheelFilter = null;
             StopWatcher();
             // 게임 종료 중에는 Unity 오브젝트가 먼저 파괴될 수 있어 단계별로 격리합니다 (Phase 0에서 확인).
-            foreach (var m in _mods) SafeCleanup(() => CloseWindow(m));
+            foreach (var m in _mods) SafeCleanup(() => FlushPersist(m));
+            foreach (var m in _mods) SafeCleanup(() => CloseWindow(m, notify: true, destroy: true));
             foreach (var c in _launcherControls.Concat(_settingsControls)) SafeCleanup(c.Dispose);
             SafeCleanup(() => _windows?.Dispose());
             SafeCleanup(() => _ctx?.Dispose());
@@ -135,14 +166,18 @@ namespace EMUI.Host {
             }
             // 지연 모듈 활성화: 처음 선언한 모드가 등록될 때만 켭니다 (hub-linked).
             var newly = d.Features.Where(f => _activeModules.Add(f)).ToList();
+            int restored = LoadPersist(e);
             MelonLogger.Msg($"[EMUI] Registered '{d.ModId}' ({d.DisplayName}){(e.Generated != null ? " [.emui]" : "")}" +
-                            (newly.Count > 0 ? $"; modules activated: {string.Join(", ", newly)}" : ""));
+                            (newly.Count > 0 ? $"; modules activated: {string.Join(", ", newly)}" : "") +
+                            (restored > 0 ? $"; restored {restored} saved values" : ""));
         }
 
         public void OnUnregistered(IEmuiWindowProvider provider) {
             int i = _mods.FindIndex(m => ReferenceEquals(m.Provider, provider));
             if (i < 0) return;
-            CloseWindow(_mods[i]);
+            FlushPersist(_mods[i]);
+            CloseWindow(_mods[i], notify: true, destroy: true);
+            EmuiHotkeys.UnregisterAll(provider.Descriptor.ModId);
             _mods.RemoveAt(i);
             _launcherDirty = true;
             MelonLogger.Msg($"[EMUI] Unregistered '{provider.Descriptor.ModId}'");
@@ -154,8 +189,16 @@ namespace EMUI.Host {
             if (_ctx == null || _windows == null) return;
             if (_perf || _settings.DeveloperMode) _sw.Restart();
 
-            if (IsTogglePressed()) ToggleLauncher();
-            if (O5Input.GetKeyDown(KeyCode.Escape) && _focused != null && !_focused.IsDisposed && _focused.Rect.gameObject.activeInHierarchy) CloseFocused();
+            // 입력칸에 타이핑 중이면 EMUI 단축키(런처·ESC·모드 단축키)도 실행하지 않습니다.
+            _textFocused = InputGate.TextFocused;
+            EmuiHotkeys.HostSetTextInputFocused(_textFocused);
+            if (!_textFocused) {
+                if (IsTogglePressed()) ToggleLauncher();
+                if (O5Input.GetKeyDown(KeyCode.Escape) && _focused != null && !_focused.IsDisposed && _focused.Rect.gameObject.activeInHierarchy) CloseFocused();
+            }
+            _hotkeys?.Update(_textFocused);
+            if (Time.unscaledTime >= _nextLangPoll) PollGameLanguage();
+            for (int i = 0; i < _mods.Count; i++) if (_mods[i].SaveDue >= 0f && Time.unscaledTime >= _mods[i].SaveDue) FlushPersist(_mods[i]);
             if (O5Input.GetMouseButtonDown(0) || O5Input.GetMouseButtonDown(1)) FocusUnderPointer();
             if (_openAllAt >= 0f && Time.unscaledTime >= _openAllAt) OpenAllForTest();
             if (_hotDue >= 0f && Time.unscaledTime >= _hotDue) ProcessHotReload();
@@ -163,6 +206,11 @@ namespace EMUI.Host {
 
             // 이벤트 기반: 열린 EMUI 창이 하나도 없으면 컨트롤 틱을 건너뜁니다 (Host 전역 옵션).
             if (!_settings.EventDrivenTick || AnyWindowOpen()) {
+                // 창 앞뒤가 바뀔 수 있을 때(클릭·창 생성/표시·정렬)만 정렬 순서를 다시 맞춥니다.
+                if (_stackDirty || O5Input.GetMouseButtonDown(0) || O5Input.GetMouseButtonDown(1) || O5Input.GetMouseButtonUp(0)) {
+                    _stackDirty = false;
+                    _layers?.Restack(AllWindows());
+                }
                 O5Object.TickAll();
                 _ctx.Shapes.Tick(_windows.Canvas.Canvas.scaleFactor);
                 _ctx.Tooltip.Tick();
@@ -178,17 +226,14 @@ namespace EMUI.Host {
             }
         }
 
+        private static bool Shown(O5Window? w) => w != null && !w.IsDisposed && w.Rect.gameObject.activeSelf;
+
         private bool AnyWindowOpen() =>
-            (_launcher != null && _launcher.Rect.gameObject.activeSelf)
-            || (_settingsWin != null && !_settingsWin.IsDisposed)
-            || (_profilerWin != null && !_profilerWin.IsDisposed)
-            || _mods.Any(m => m.Window != null);
+            Shown(_launcher) || Shown(_settingsWin) || Shown(_profilerWin) || _mods.Any(m => m.Window != null && !m.Hidden);
 
         private int OpenWindowCount() =>
-            (_launcher != null && _launcher.Rect.gameObject.activeSelf ? 1 : 0)
-            + (_settingsWin != null && !_settingsWin.IsDisposed ? 1 : 0)
-            + (_profilerWin != null && !_profilerWin.IsDisposed ? 1 : 0)
-            + _mods.Count(m => m.Window != null);
+            (Shown(_launcher) ? 1 : 0) + (Shown(_settingsWin) ? 1 : 0) + (Shown(_profilerWin) ? 1 : 0)
+            + _mods.Count(m => m.Window != null && !m.Hidden);
 
         private void Report() {
             double avg = _msSum / Math.Max(1, _frames);
@@ -211,8 +256,8 @@ namespace EMUI.Host {
 
         private void ApplyToggleKey() {
             if (!KeyCombo.TryParse(_settings.ToggleKey, out var combo) || !Enum.TryParse(combo.Key, true, out KeyCode key)) {
-                KeyCombo.TryParse("Ctrl+Shift+F10", out combo);
-                key = KeyCode.F10;
+                KeyCombo.TryParse("Ctrl+G", out combo);
+                key = KeyCode.G;
                 _settings.ToggleKey = combo.ToString();
             }
             _toggleCombo = combo;
@@ -233,7 +278,13 @@ namespace EMUI.Host {
         /// 형제 순서와 화면 좌표로 직접 판정합니다. 창 밖을 누르면 포커스를 해제합니다.
         /// </summary>
         private void FocusUnderPointer() {
-            var p = O5Input.MousePosition;
+            var top = TopWindowAt(O5Input.MousePosition);
+            _focused = top;
+            if (top != null && top.Rect.GetSiblingIndex() < top.Rect.parent.childCount - 1) { top.BringToFront(); _stackDirty = true; }
+        }
+
+        /// <summary>화면 좌표에서 보이는 EMUI 창 중 맨 앞 창 (없으면 null).</summary>
+        private O5Window? TopWindowAt(Vector2 p) {
             O5Window? top = null;
             int topIndex = -1;
             foreach (var w in AllWindows()) {
@@ -241,21 +292,35 @@ namespace EMUI.Host {
                 int idx = w.Rect.GetSiblingIndex();
                 if (idx > topIndex) { topIndex = idx; top = w; }
             }
-            _focused = top;
-            if (top != null && topIndex < top.Rect.parent.childCount - 1) top.BringToFront();
+            return top;
+        }
+
+        private int _wheelFrame = -1;
+        private O5Window? _wheelTop;
+
+        /// <summary>UIScrollController 휠 필터: 커서 아래 맨 앞 창 안의 스크롤 뷰만 허용 (프레임당 1회 계산).</summary>
+        private bool AllowWheel(EMUI.O5Kit.Behaviour.UIScrollController c) {
+            if (_root == null || !c.transform.IsChildOf(_root.transform)) return true;
+            if (Time.frameCount != _wheelFrame) { _wheelFrame = Time.frameCount; _wheelTop = TopWindowAt(O5Input.MousePosition); }
+            return _wheelTop != null && c.transform.IsChildOf(_wheelTop.Rect);
+        }
+
+        private bool AllowWheelAt(EMUI.O5Kit.Behaviour.UIScrollController c, Vector2 p) {
+            var top = TopWindowAt(p);
+            return top != null && c.transform.IsChildOf(top.Rect);
         }
 
         private IEnumerable<O5Window> AllWindows() {
             if (_launcher != null && !_launcher.IsDisposed) yield return _launcher;
             if (_settingsWin != null && !_settingsWin.IsDisposed) yield return _settingsWin;
             if (_profilerWin != null && !_profilerWin.IsDisposed) yield return _profilerWin;
-            foreach (var m in _mods) if (m.Window != null) yield return m.Window;
+            foreach (var m in _mods) if (m.Window != null && !m.Hidden) yield return m.Window;
         }
 
         private void CloseFocused() {
             var f = _focused!;
             _focused = null;
-            if (f == _launcher) { f.Rect.gameObject.SetActive(false); return; }
+            if (f == _launcher) { SetLauncherVisible(false); return; }
             if (f == _settingsWin) { CloseSettings(); return; }
             if (f == _profilerWin) { SetDeveloperMode(false); return; }
             var m = _mods.FirstOrDefault(x => x.Window == f);
@@ -270,23 +335,32 @@ namespace EMUI.Host {
             var cs = CanvasSize();
             var existing = AllWindows().Where(w => w.Rect.gameObject.activeSelf)
                 .Select(w => new WinRect(w.Rect.anchoredPosition.x, w.Rect.anchoredPosition.y, w.Rect.rect.width, w.Rect.rect.height)).ToList();
-            var place = WindowPlacement.PlaceNew(size.x, size.y, existing, cs.x, cs.y);
+            // 기준 창: 포커스된 창(보통 방금 누른 런처), 없으면 맨 앞에 보이는 창. 그 창에서 한 칸 비켜 엽니다.
+            var anchorWin = _focused != null && Shown(_focused) ? _focused
+                : AllWindows().Where(w => w.Rect.gameObject.activeSelf).OrderBy(w => w.Rect.GetSiblingIndex()).LastOrDefault();
+            WinRect? anchor = anchorWin != null ? ToRect(anchorWin) : (WinRect?)null;
+            var place = WindowPlacement.PlaceNew(size.x, size.y, existing, cs.x, cs.y, anchor);
             var win = _windows!.Create(new O5WindowOptions {
-                Id = id, Title = title, Size = size, MinSize = minSize, Resizable = true,
+                Id = id, Title = title, Size = size, MinSize = minSize, Resizable = true, ClipContent = true,
                 Position = new Vector2(place.X, place.Y), PanelColor = panel,
             });
-            // 창별 중첩 Canvas(subCanvas 힌트)는 적용하지 않습니다: 정렬 재정의 없이 창마다 GraphicRaycaster를 두면
-            // 창 사이의 클릭 판정 순서가 깨져 뒤 창이 클릭을 받습니다 (Phase 2 수동 테스트에서 확인).
-            // 정렬 순서를 직접 관리하는 방식은 툴팁·드롭다운 목록 위치 검증과 함께 Phase 3에서 다시 도입합니다.
-            _ = subCanvas;
+            // sub_canvas_per_window 힌트: 정렬 재정의 Canvas로 격리하고 앞뒤 순서는 WindowLayers.Restack이 매 프레임 맞춥니다.
+            if (subCanvas) WindowLayers.Isolate(win);
             win.Focused += w => _focused = w;
             _focused = win;
-            win.BringToFront();
+            win.BringToFront(); _stackDirty = true;
             return win;
         }
 
         private void ToggleWindow(ModEntry e) {
-            if (e.Window != null) { CloseWindow(e); return; }
+            if (e.Window != null) {
+                if (e.Hidden) ShowHidden(e); else CloseWindow(e);
+                return;
+            }
+            OpenWindow(e);
+        }
+
+        private void OpenWindow(ModEntry e) {
             if (!e.Compatible || _ctx == null) return;
             var d = e.D;
             Color? panel = null;
@@ -299,7 +373,7 @@ namespace EMUI.Host {
                     panel = c;
                 }
             }
-            var title = e.ParsedDoc != null && e.ParsedDoc.Window.TryGetValue("title", out var te) ? new DocTitle(e.ParsedDoc, _settings.Language).Get(te.Value.String) : d.DisplayName;
+            var title = e.ParsedDoc != null && e.ParsedDoc.Window.TryGetValue("title", out var te) ? new DocTitle(e.ParsedDoc, CurrentLanguage()).Get(te.Value.String) : d.DisplayName;
             e.Window = CreateWindow("emui.mod." + d.ModId, title, new Vector2(d.Width, d.Height), new Vector2(240f, 160f), d.Hints.SubCanvasPerWindow, panel);
             e.Window.CloseRequested += _ => CloseWindow(e);
             BuildContent(e);
@@ -311,7 +385,7 @@ namespace EMUI.Host {
             if (e.Fault != null) { BuildErrorCard(e, content); return; }
             try {
                 if (e.Generated != null) {
-                    e.Doc = new DocWindow(_ctx!, e.ParsedDoc!, e.Generated, _settings.Language, (what, ex) => OnFault(e, what, ex));
+                    e.Doc = new DocWindow(_ctx!, _layers!.Popups, e.ParsedDoc!, e.Generated, CurrentLanguage(), (what, ex) => OnFault(e, what, ex), () => SchedulePersist(e));
                     e.Doc.Build(content);
                 } else {
                     e.Provider.Build(new O5WindowBuilder(_ctx!, content, e.D.ModId, e.Controls, (what, ex) => OnFault(e, what, ex)));
@@ -366,8 +440,25 @@ namespace EMUI.Host {
         }
 
         /// <param name="notify">false면 모드의 OnClosed를 부르지 않습니다 (테마 변경처럼 Host가 창을 다시 만들 때).</param>
-        private void CloseWindow(ModEntry e, bool notify = true) {
+        /// <param name="destroy">true면 unmount_on_close 힌트와 관계없이 파괴합니다.</param>
+        private void CloseWindow(ModEntry e, bool notify = true, bool destroy = false) {
             if (e.Window == null) return;
+            if (!destroy && !e.D.Hints.UnmountOnClose) {
+                // unmount_on_close = false: 닫아도 UI 트리를 유지하고 숨깁니다 (다시 열 때 재구성 없음).
+                if (!e.Hidden) {
+                    e.Hidden = true;
+                    e.Window.Rect.gameObject.SetActive(false);
+                    if (_focused == e.Window) _focused = null;
+                    if (notify) {
+                        try { e.Provider.OnClosed(); }
+                        catch (Exception ex) { MelonLogger.Error($"[EMUI] '{e.D.ModId}' OnClosed threw: {ex}"); }
+                    }
+                    _launcherDirty = true;
+                }
+                return;
+            }
+            e.Hidden = false;
+            e.HiddenByLauncher = false;
             var win = e.Window;
             e.Window = null;
             if (_focused == win) _focused = null;
@@ -381,12 +472,47 @@ namespace EMUI.Host {
             _launcherDirty = true;
         }
 
+        /// <summary>최소화: 마운트를 유지한 채 숨깁니다 (OnClosed 없음). 런처에서 다시 누르면 복원합니다.</summary>
+        private void Minimize(ModEntry e) {
+            if (e.Window == null || e.Hidden) return;
+            e.Hidden = true;
+            e.Window.Rect.gameObject.SetActive(false);
+            if (_focused == e.Window) _focused = null;
+            _launcherDirty = true;
+            _stackDirty = true;
+        }
+
+        /// <param name="bringToFront">false면 숨기기 전의 앞뒤 순서 그대로 다시 표시 (런처와 함께 되살릴 때).</param>
+        private void ShowHidden(ModEntry e, bool bringToFront = true) {
+            if (e.Window == null || !e.Hidden) return;
+            e.Hidden = false;
+            e.Window.Rect.gameObject.SetActive(true);
+            _stackDirty = true;
+            if (bringToFront) { e.Window.BringToFront(); _focused = e.Window; }
+            e.Doc?.RefreshAll(); // 숨겨져 있는 동안 바뀐 값 반영
+            _launcherDirty = true;
+        }
+
+        /// <summary>창을 파괴하고 같은 위치·크기·오류·숨김 상태로 다시 만듭니다 (테마·언어 변경, 핫리로드).</summary>
+        private void RebuildWindow(ModEntry m) {
+            if (m.Window == null) return;
+            var (pos, size) = (m.Window.Rect.anchoredPosition, m.Window.Rect.sizeDelta);
+            var fault = m.Fault;
+            bool hidden = m.Hidden;
+            CloseWindow(m, notify: false, destroy: true);
+            m.Fault = fault;
+            OpenWindow(m);
+            Restore(m.Window, pos, size);
+            if (hidden) Minimize(m);
+        }
+
         private void OpenAllForTest() {
             _openAllAt = -1f;
             if (_launcher != null && !_launcher.Rect.gameObject.activeSelf) ToggleLauncher();
             foreach (var m in _mods.ToArray()) if (m.Compatible && m.Window == null) ToggleWindow(m);
             MelonLogger.Msg($"[EMUI] --emui-open-all: opened launcher + {_mods.Count(m => m.Window != null)} mod windows");
             if (_themeTest) { OpenSettings(); MelonCoroutines.Start(ThemeTest()); }
+            if (_phase3Test) MelonCoroutines.Start(Phase3Test());
         }
 
         // ================================================================== launcher
@@ -394,9 +520,10 @@ namespace EMUI.Host {
         private void CreateLauncher() {
             var ctx = _ctx!;
             _launcher = _windows!.Create(new O5WindowOptions {
-                Id = "emui.launcher", Title = "EMUI", Size = new Vector2(360f, 440f), MinSize = new Vector2(280f, 240f), Resizable = true,
+                Id = "emui.launcher", Title = "EMUI", Size = new Vector2(360f, 440f), MinSize = new Vector2(280f, 240f), Resizable = true, ClipContent = true,
             });
-            _launcher.CloseRequested += w => w.Rect.gameObject.SetActive(false);
+            WindowLayers.Isolate(_launcher);
+            _launcher.CloseRequested += _ => SetLauncherVisible(false);
             _launcher.Focused += w => _focused = w;
             _launcher.Rect.gameObject.SetActive(false);
 
@@ -410,6 +537,7 @@ namespace EMUI.Host {
             AddSmallButton(batch, "계단식", ArrangeCascade);
             AddSmallButton(batch, "바둑판", ArrangeTile);
             var batch2 = HRow(content);
+            AddSmallButton(batch2, "모두 최소화", MinimizeAll);
             AddSmallButton(batch2, "위치 초기화", ResetPositions);
             AddSmallButton(batch2, "설정", OpenSettings);
 
@@ -438,9 +566,34 @@ namespace EMUI.Host {
 
         private void ToggleLauncher() {
             if (_launcher == null) return;
-            var go = _launcher.Rect.gameObject;
-            go.SetActive(!go.activeSelf);
-            if (go.activeSelf) { _launcher.BringToFront(); _focused = _launcher; }
+            SetLauncherVisible(!_launcher.Rect.gameObject.activeSelf);
+        }
+
+        /// <summary>
+        /// 런처를 닫으면 열려 있던 EMUI 창(모드 창·설정·프로파일러)도 모두 숨기고, 다시 열면 같은 위치·크기·상태로 되살립니다.
+        /// 창을 파괴하지 않으므로 OnClosed는 부르지 않습니다. 따로 최소화해 둔 창은 숨긴 채로 둡니다.
+        /// </summary>
+        private void SetLauncherVisible(bool show) {
+            if (_launcher == null || _launcher.IsDisposed) return;
+            if (!show) {
+                foreach (var m in _mods) if (m.Window != null && !m.Hidden) { Minimize(m); m.HiddenByLauncher = true; }
+                _settingsHiddenByLauncher = Shown(_settingsWin);
+                if (_settingsHiddenByLauncher) _settingsWin!.Rect.gameObject.SetActive(false);
+                _profilerHiddenByLauncher = Shown(_profilerWin);
+                if (_profilerHiddenByLauncher) _profilerWin!.Rect.gameObject.SetActive(false);
+                _launcher.Rect.gameObject.SetActive(false);
+                _focused = null;
+            } else {
+                _launcher.Rect.gameObject.SetActive(true);
+                if (_settingsHiddenByLauncher && _settingsWin != null && !_settingsWin.IsDisposed) _settingsWin.Rect.gameObject.SetActive(true);
+                if (_profilerHiddenByLauncher && _profilerWin != null && !_profilerWin.IsDisposed) _profilerWin.Rect.gameObject.SetActive(true);
+                _settingsHiddenByLauncher = _profilerHiddenByLauncher = false;
+                // 숨기기 전 형제 순서(앞뒤)를 그대로 둔 채 다시 표시합니다. 포커스는 맨 앞 창.
+                foreach (var m in _mods) if (m.HiddenByLauncher) { m.HiddenByLauncher = false; ShowHidden(m, bringToFront: false); }
+                _focused = AllWindows().Where(w => w.Rect.gameObject.activeSelf).OrderBy(w => w.Rect.GetSiblingIndex()).LastOrDefault();
+            }
+            _stackDirty = true;
+            _launcherDirty = true;
         }
 
         private void RebuildLauncherList() {
@@ -458,7 +611,7 @@ namespace EMUI.Host {
                 _launcherRows.Add(row.gameObject);
                 bool pinned = _settings.Pinned.Contains(e.D.ModId);
                 AddSmallButton(row, pinned ? "★" : "☆", () => TogglePin(e.D.ModId), 40f);
-                string badge = !e.Compatible ? $"  (EMUI 업데이트 필요: {e.D.RequiredContract})" : e.Fault != null ? "  ⚠" : e.Window != null ? "  ●" : "";
+                string badge = !e.Compatible ? $"  (EMUI 업데이트 필요: {e.D.RequiredContract})" : e.Fault != null ? "  ⚠" : e.Window != null && e.Hidden ? "  ○" : e.Window != null ? "  ●" : "";
                 AddSmallButton(row, e.D.DisplayName + badge, () => { if (e.Compatible) ToggleWindow(e); });
             }
         }
@@ -469,13 +622,18 @@ namespace EMUI.Host {
             _launcherDirty = true;
         }
 
+        /// <summary>모두 최소화: 열린 모드 창을 마운트한 채 숨깁니다. 다시 열면 같은 상태로 복원됩니다.</summary>
+        private void MinimizeAll() {
+            foreach (var m in _mods) if (m.Window != null && !m.Hidden) Minimize(m);
+        }
+
         private List<O5Window> ArrangeTargets() => AllWindows().Where(w => w.Rect.gameObject.activeSelf).ToList();
 
         private void ArrangeCascade() {
             var wins = ArrangeTargets();
             var cs = CanvasSize();
             var rects = WindowPlacement.Cascade(wins.Select(ToRect).ToList(), cs.x, cs.y);
-            for (int i = 0; i < wins.Count; i++) { Apply(wins[i], rects[i]); wins[i].BringToFront(); }
+            for (int i = 0; i < wins.Count; i++) { Apply(wins[i], rects[i]); wins[i].BringToFront(); _stackDirty = true; }
         }
 
         private void ArrangeTile() {
@@ -501,7 +659,7 @@ namespace EMUI.Host {
         // ================================================================== settings
 
         private void OpenSettings() {
-            if (_settingsWin != null && !_settingsWin.IsDisposed) { _settingsWin.BringToFront(); return; }
+            if (_settingsWin != null && !_settingsWin.IsDisposed) { _settingsWin.BringToFront(); _stackDirty = true; return; }
             var ctx = _ctx!;
             _settingsWin = CreateWindow("emui.settings", "EMUI 설정", new Vector2(420f, 460f), new Vector2(320f, 300f), true);
             _settingsWin.CloseRequested += _ => CloseSettings();
@@ -514,9 +672,9 @@ namespace EMUI.Host {
             // Segmented는 자체 LayoutElement로 크기를 정하므로 레이아웃 그룹(c)에 직접 넣습니다 (Row 안에 넣으면 기본 정사각형 크기로 찌그러짐).
             _settingsControls.Add(O5Factory.Segmented<string>(ctx, c, "emui_theme", o => {
                 o.Values = HostSettings.Themes; o.Value = _settings.Theme; o.DefaultValue = "dark";
-                o.Display = t => t == "dark" ? "다크" : t == "light" ? "라이트" : "Overlayer";
+                o.Display = Themes.Display;
                 o.OnChanged = t => {
-                    _settings.Theme = t; ctx.SetTheme(ThemeFor(t)); SaveSettings();
+                    _settings.Theme = t; ctx.SetTheme(Themes.For(t)); SaveSettings();
                     // 컨트롤 콜백 안에서 이 Segmented를 파괴하지 않도록 다음 프레임에 창을 다시 만듭니다.
                     MelonCoroutines.Start(RethemeNextFrame());
                 };
@@ -527,16 +685,21 @@ namespace EMUI.Host {
             if (!langs.Contains(_settings.Language)) langs.Add(_settings.Language);
             _settingsControls.Add(O5Factory.DropDown<string>(ctx, O5Factory.Row(ctx, c), "emui_lang", o => {
                 o.Values = langs; o.Value = _settings.Language; o.DefaultValue = "auto";
-                o.Display = l => l == "auto" ? "언어: 자동 (문서 기본값)" : "언어: " + l;
+                o.Display = l => l == "auto" ? "언어: 자동" : "언어: " + l;
                 o.OnChanged = l => { _settings.Language = l; SaveSettings(); ReopenDocWindows(); };
             }));
+            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, c), "emui_follow_lang", o => {
+                o.Text = $"자동일 때 ADOFAI 언어 따르기 (현재 게임 언어: {_gameLangTag ?? "알 수 없음"})"; o.Value = _settings.FollowGameLanguage; o.DefaultValue = true;
+                o.OnChanged = v => { _settings.FollowGameLanguage = v; SaveSettings(); ReopenDocWindows(); };
+            }));
             _settingsControls.Add(O5Factory.Input(ctx, O5Factory.Row(ctx, c), "emui_hotkey", o => {
-                o.Value = _settings.ToggleKey; o.Placeholder = "런처 단축키 (예: Ctrl+Shift+F10)";
+                o.Value = _settings.ToggleKey; o.Placeholder = "런처 단축키 (기본: Ctrl+G)";
                 o.OnEndEdit = s => {
-                    if (KeyCombo.TryParse(s ?? "", out var kc) && Enum.TryParse(kc.Key, true, out KeyCode _)) { _settings.ToggleKey = kc.ToString(); ApplyToggleKey(); SaveSettings(); }
-                    else MelonLogger.Warning($"[EMUI] 단축키 '{s}'를 해석할 수 없습니다. 예: Ctrl+Shift+F10");
+                    if (KeyCombo.TryParse(s ?? "", out var kc) && Enum.TryParse(kc.Key, true, out KeyCode _)) { _settings.ToggleKey = kc.ToString(); ApplyToggleKey(); SaveSettings(); _hotkeys?.MarkDirty(); }
+                    else MelonLogger.Warning($"[EMUI] 단축키 '{s}'를 해석할 수 없습니다. 예: Ctrl+G, Ctrl+Shift+K");
                 };
             }));
+            BuildHotkeySection(c);
             _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, c), "emui_tick", o => {
                 o.Text = "유휴 시 틱 생략 (열린 창이 없을 때)"; o.Value = _settings.EventDrivenTick; o.DefaultValue = true;
                 o.OnChanged = v => { _settings.EventDrivenTick = v; SaveSettings(); };
@@ -545,6 +708,55 @@ namespace EMUI.Host {
                 o.Text = "개발자 모드 (프로파일러 · 핫리로드)"; o.Value = _settings.DeveloperMode; o.DefaultValue = false;
                 o.OnChanged = SetDeveloperMode;
             }));
+        }
+
+        /// <summary>
+        /// 모드 단축키 목록 (hotkey_manager). 칸에 "Ctrl+Shift+K" 형식으로 입력하면 재지정, 비우면 해제,
+        /// "기본"을 입력하면 기본값으로 돌아갑니다. 겹치는 단축키는 ⚠로 표시하고 실행하지 않습니다.
+        /// </summary>
+        private void BuildHotkeySection(Transform c) {
+            var ctx = _ctx!;
+            var all = EmuiHotkeys.All;
+            var header = O5Factory.ControlText(ctx, O5Factory.Row(ctx, c), ctx.Theme.FontSizeBody);
+            header.text = all.Count == 0 ? "모드 단축키: 없음" : "모드 단축키 (비우면 해제, \"기본\" = 기본값)";
+            if (_hotkeys != null && _hotkeys.LauncherConflicts) {
+                var warn = O5Factory.ControlText(ctx, O5Factory.Row(ctx, c), ctx.Theme.FontSizeBody * 0.9f);
+                warn.text = "⚠ 런처 단축키가 모드 단축키와 겹칩니다. 겹친 모드 단축키는 실행되지 않습니다.";
+                warn.color = ctx.Theme.SoftRed;
+            }
+            foreach (var hk in all.OrderBy(h => h.ModId, StringComparer.Ordinal).ThenBy(h => h.DisplayName, StringComparer.CurrentCulture)) {
+                var h = hk;
+                var row = HRow(c);
+                var label = O5Factory.ControlText(ctx, row, ctx.Theme.FontSizeBody * 0.9f);
+                var owner = _mods.FirstOrDefault(m => m.D.ModId == h.ModId)?.D.DisplayName ?? h.ModId;
+                label.text = (h.HasConflict ? "⚠ " : "") + owner + " · " + h.DisplayName;
+                if (h.HasConflict) label.color = ctx.Theme.SoftRed;
+                var le = label.gameObject.GetComponent<LayoutElement>() ?? label.gameObject.AddComponent<LayoutElement>();
+                le.flexibleWidth = 1f;
+                var input = O5Factory.Input(ctx, row, "emui_hk_" + h.ModId + "/" + h.Id, o => {
+                    o.Value = h.Combo; o.Placeholder = "해제됨";
+                    o.OnEndEdit = text => {
+                        var t = (text ?? "").Trim();
+                        bool ok = _hotkeys != null && _hotkeys.Rebind(h, t == "기본" ? null : t);
+                        if (!ok) MelonLogger.Warning($"[EMUI] 단축키 '{t}'를 해석할 수 없습니다. 예: Ctrl+Shift+K");
+                        SaveSettings();
+                        MelonCoroutines.Start(ReopenSettingsNextFrame()); // 충돌 표시 갱신
+                    };
+                });
+                var ile = input.Rect.GetComponent<LayoutElement>() ?? input.Rect.gameObject.AddComponent<LayoutElement>();
+                ile.preferredWidth = 150f; ile.flexibleWidth = 0f;
+                _settingsControls.Add(input);
+            }
+        }
+
+        private System.Collections.IEnumerator ReopenSettingsNextFrame() {
+            yield return null;
+            yield return null; // HotkeyService가 다음 프레임에 충돌을 다시 계산한 뒤
+            if (_settingsWin == null || _settingsWin.IsDisposed) yield break;
+            var (pos, size) = (_settingsWin.Rect.anchoredPosition, _settingsWin.Rect.sizeDelta);
+            CloseSettings();
+            OpenSettings();
+            Restore(_settingsWin, pos, size);
         }
 
         private void CloseSettings() {
@@ -564,12 +776,7 @@ namespace EMUI.Host {
         }
 
         private void ReopenDocWindows() {
-            foreach (var m in _mods.Where(m => m.Window != null && m.Generated != null).ToList()) {
-                var pos = m.Window!.Rect.anchoredPosition;
-                CloseWindow(m);
-                ToggleWindow(m);
-                if (m.Window != null) m.Window.Rect.anchoredPosition = pos;
-            }
+            foreach (var m in _mods.Where(m => m.Window != null && m.Generated != null).ToList()) RebuildWindow(m);
         }
 
         /// <summary>
@@ -583,14 +790,7 @@ namespace EMUI.Host {
                 .OrderBy(w => w.Rect.GetSiblingIndex()).Select(KeyOf).Where(k => k != null).ToList();
             var focusKey = _focused != null && !_focused.IsDisposed ? KeyOf(_focused) : null;
 
-            foreach (var m in _mods.Where(m => m.Window != null).ToList()) {
-                var (pos, size) = (m.Window!.Rect.anchoredPosition, m.Window.Rect.sizeDelta);
-                var fault = m.Fault;
-                CloseWindow(m, notify: false);
-                m.Fault = fault;
-                ToggleWindow(m);
-                Restore(m.Window, pos, size);
-            }
+            foreach (var m in _mods.Where(m => m.Window != null).ToList()) RebuildWindow(m);
             if (_launcher != null) {
                 bool active = !_launcher.IsDisposed && _launcher.Rect.gameObject.activeSelf;
                 var (pos, size) = (_launcher.Rect.anchoredPosition, _launcher.Rect.sizeDelta);
@@ -616,7 +816,7 @@ namespace EMUI.Host {
                 Restore(_profilerWin, pos, size);
             }
 
-            foreach (var k in stack) WindowOf(k!)?.BringToFront();
+            foreach (var k in stack) WindowOf(k!)?.BringToFront(); _stackDirty = true;
             _focused = focusKey != null ? WindowOf(focusKey) : null;
         }
 
@@ -626,7 +826,7 @@ namespace EMUI.Host {
             foreach (var t in new[] { "light", "overlayer", original }) {
                 float until = Time.unscaledTime + 2f;
                 while (Time.unscaledTime < until) yield return null;
-                _ctx!.SetTheme(ThemeFor(t));
+                _ctx!.SetTheme(Themes.For(t));
                 MelonCoroutines.Start(RethemeNextFrame());
                 yield return null; yield return null;
                 var expected = _ctx.Theme.PanelBG;
@@ -634,6 +834,132 @@ namespace EMUI.Host {
                 int ok = wins.Count(w => w.Rect.GetComponent<Image>() is Image img && (img.color == expected || w.Options.PanelColor != null));
                 MelonLogger.Msg($"[EMUI][theme-test] {t}: windows={wins.Count} panelMatches={ok} focused={(_focused != null ? KeyOf(_focused) : "none")}");
             }
+        }
+
+        /// <summary>
+        /// --emui-phase3-test: Phase 3 시스템을 인게임에서 자동 확인하고 결과를 로그로 남깁니다.
+        /// 입력 차단(강제 차단 중 게임 입력 호출이 막히는지), 단축키 충돌 감지, 자동 저장, 게임 언어, 모두 최소화.
+        /// </summary>
+        private System.Collections.IEnumerator Phase3Test() {
+            float Wait(float s) => Time.unscaledTime + s;
+            float until;
+
+            MelonLogger.Msg($"[EMUI][p3] input gate patches={InputGate.Installed} rawInternalCalls={EMUI.O5Kit.Input.EmuiRawInput.UsesInternalCalls} gameLang={_gameLangTag ?? "null"} current={CurrentLanguage()}");
+
+            int before = InputGate.BlockedCalls;
+            InputGate.ForceBlock = true;
+            until = Wait(2f); while (Time.unscaledTime < until) yield return null;
+            int blocked = InputGate.BlockedCalls - before;
+            InputGate.ForceBlock = false;
+            before = InputGate.BlockedCalls;
+            until = Wait(2f); while (Time.unscaledTime < until) yield return null;
+            MelonLogger.Msg($"[EMUI][p3] input gate: blocked {blocked} game input calls in 2s while forced; {InputGate.BlockedCalls - before} after release");
+
+            var speed = EmuiHotkeys.All.FirstOrDefault(h => h.Id == "toggle_enabled");
+            EmuiHotkeys.Register("emui.test", "conflict", "conflict test", speed?.Combo ?? "Ctrl+Shift+S", () => { });
+            yield return null; yield return null;
+            bool conflictOn = speed != null && speed.HasConflict;
+            EmuiHotkeys.Unregister("emui.test", "conflict");
+            yield return null; yield return null;
+            MelonLogger.Msg($"[EMUI][p3] hotkeys: registered={EmuiHotkeys.All.Count} conflictDetected={conflictOn} clearedAfterUnregister={speed != null && !speed.HasConflict}");
+
+            var sm = _mods.FirstOrDefault(m => m.D.ModId == "com.example.speedmod" && m.Generated != null);
+            if (sm != null) {
+                var doc = ParseForPersist(sm);
+                var node = doc?.Nodes.FirstOrDefault(n => n.Id == "sld_speed");
+                if (node != null) {
+                    double old = sm.Generated!.GetNumber(node.IdSlot);
+                    double next = Math.Abs(old - 1.25) < 1e-6 ? 1.5 : 1.25;
+                    bool ok = sm.Generated.SetNumber(node.IdSlot, next);
+                    SchedulePersist(sm);
+                    FlushPersist(sm);
+                    var path = PersistPath(sm);
+                    var text = File.Exists(path) ? File.ReadAllText(path).Replace("\n", " ") : "(missing)";
+                    MelonLogger.Msg($"[EMUI][p3] persist: set sld_speed {old} -> {next} accepted={ok}; file={text}");
+                }
+            }
+
+            int openBefore = _mods.Count(m => m.Window != null && !m.Hidden);
+            MinimizeAll();
+            int openAfter = _mods.Count(m => m.Window != null && !m.Hidden);
+            int mounted = _mods.Count(m => m.Window != null);
+            foreach (var m in _mods.Where(m => m.Hidden).ToList()) ShowHidden(m);
+            MelonLogger.Msg($"[EMUI][p3] minimize all: visible {openBefore} -> {openAfter}, still mounted {mounted}, restored {_mods.Count(m => m.Window != null && !m.Hidden)}");
+
+            // 런처를 닫으면 모든 창이 숨고, 다시 열면 같은 위치로 돌아오는지
+            if (!Shown(_launcher)) SetLauncherVisible(true);
+            var posBefore = _mods.Where(m => m.Window != null).ToDictionary(m => m.D.ModId, m => m.Window!.Rect.anchoredPosition);
+            var orderBefore = string.Join(",", AllWindows().Where(w => w.Rect.gameObject.activeSelf).OrderBy(w => w.Rect.GetSiblingIndex()).Select(KeyOf));
+            int visBefore = OpenWindowCount();
+            SetLauncherVisible(false);
+            yield return null;
+            int visHidden = OpenWindowCount();
+            bool skipped = !AnyWindowOpen();
+            SetLauncherVisible(true);
+            yield return null;
+            bool samePos = _mods.Where(m => m.Window != null).All(m => posBefore.TryGetValue(m.D.ModId, out var pb) && (pb - m.Window!.Rect.anchoredPosition).sqrMagnitude < 0.01f);
+            int clipped = AllWindows().Count(w => w.Rect.GetComponent<RectMask2D>() != null);
+            bool sameOrder = orderBefore == string.Join(",", AllWindows().Where(w => w.Rect.gameObject.activeSelf).OrderBy(w => w.Rect.GetSiblingIndex()).Select(KeyOf));
+            MelonLogger.Msg($"[EMUI][p3] launcher close hides all: visible {visBefore} -> {visHidden} (ticks skipped={skipped}) -> {OpenWindowCount()} after reopen, positions kept={samePos}, order kept={sameOrder}; clipped windows {clipped}/{AllWindows().Count()}");
+
+            // 창별 중첩 Canvas: 겹친 두 창의 겹친 지점을 레이캐스트해 앞 창이 클릭을 받는지, 순서를 바꾼 뒤에도 맞는지
+            ArrangeCascade();
+            yield return null; yield return null;
+            var wins = _mods.Where(m => m.Window != null && !m.Hidden).Select(m => m.Window!).OrderBy(w => w.Rect.GetSiblingIndex()).ToList();
+            O5Window? back = null, front = null; Vector2 pt = default;
+            for (int i = 0; i < wins.Count && front == null; i++)
+                for (int j = i + 1; j < wins.Count && front == null; j++)
+                    if (Overlap(wins[i].Rect, wins[j].Rect, out pt)) { back = wins[i]; front = wins[j]; }
+            if (front == null || back == null) { MelonLogger.Warning("[EMUI][p3] raycast: no overlapping windows"); yield break; }
+            // 그 지점을 덮는 모든 창 중 맨 앞 창이 클릭을 받아야 하고, 맨 뒤 창을 앞으로 가져오면 그 창이 받아야 합니다.
+            var covering = wins.Where(w => RectTransformUtility.RectangleContainsScreenPoint(w.Rect, pt, null)).ToList();
+            front = covering.Last(); back = covering.First();
+            bool firstOk = TopHit(pt, front);
+            back.BringToFront(); _stackDirty = true;
+            yield return null; yield return null;
+            bool swappedOk = TopHit(pt, back);
+            int isolated = wins.Count(w => w.Rect.GetComponent<Canvas>() != null);
+            var orders = string.Join(",", wins.Select(w => w.Rect.GetComponent<Canvas>()?.sortingOrder ?? 0));
+            var frontScroll = back.Rect.GetComponentInChildren<EMUI.O5Kit.Behaviour.UIScrollController>();   // back은 이제 맨 앞
+            var hidden = covering.Where(w => w != back).Select(w => w.Rect.GetComponentInChildren<EMUI.O5Kit.Behaviour.UIScrollController>()).FirstOrDefault(c => c != null);
+            MelonLogger.Msg($"[EMUI][p3] wheel: front window scroll allowed={frontScroll != null && AllowWheelAt(frontScroll, pt)}, window behind allowed={hidden != null && AllowWheelAt(hidden, pt)}");
+
+            var reopen = _mods.FirstOrDefault(m => m.Window != null && m.Generated == null);
+            if (reopen != null && _launcher != null) {
+                CloseWindow(reopen);
+                _focused = _launcher; _launcher.BringToFront();
+                OpenWindow(reopen);
+                var lr = ToRect(_launcher); var nr = ToRect(reopen.Window!);
+                MelonLogger.Msg($"[EMUI][p3] placement: launcher top-left ({lr.Left:0},{lr.Top:0}) -> new window top-left ({nr.Left:0},{nr.Top:0})");
+            }
+            MelonLogger.Msg($"[EMUI][p3] sub-canvas: isolated {isolated}/{wins.Count}; raycast front-window hit={firstOk}, after reorder={swappedOk}; orders=[{orders}]; tooltip layer={_layers?.Popups.Find("Tooltip") != null}");
+        }
+
+        private static bool Overlap(RectTransform a, RectTransform b, out Vector2 center) {
+            var ca = new Vector3[4]; var cb = new Vector3[4];
+            a.GetWorldCorners(ca); b.GetWorldCorners(cb);
+            float x0 = Math.Max(ca[0].x, cb[0].x), y0 = Math.Max(ca[0].y, cb[0].y), x1 = Math.Min(ca[2].x, cb[2].x), y1 = Math.Min(ca[2].y, cb[2].y);
+            center = new Vector2((x0 + x1) / 2f, (y0 + y1) / 2f);
+            return x1 - x0 > 20f && y1 - y0 > 20f;
+        }
+
+        /// <summary>EMUI 창들 사이의 앞뒤 판정만 봅니다. 다른 모드의 32767 차단막(예: UMM 창이 열려 있을 때)은 따로 기록합니다.</summary>
+        private bool TopHit(Vector2 screen, O5Window expected) {
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (es == null) return false;
+            var results = new List<UnityEngine.EventSystems.RaycastResult>();
+            es.RaycastAll(new UnityEngine.EventSystems.PointerEventData(es) { position = screen }, results);
+            if (results.Count > 0 && !results[0].gameObject.transform.IsChildOf(_root!.transform))
+                MelonLogger.Msg($"[EMUI][p3] raycast: foreign top-most target '{TransformPath(results[0].gameObject.transform)}' (order {results[0].sortingOrder}) — EMUI windows rank below it");
+            var mine = results.FirstOrDefault(r => r.gameObject.transform.IsChildOf(_root!.transform));
+            return mine.gameObject != null && mine.gameObject.transform.IsChildOf(expected.Rect);
+        }
+
+        private static string TransformPath(Transform t) {
+            var parts = new List<string>();
+            for (int i = 0; t != null && i < 5; i++, t = t.parent) parts.Add(t.name);
+            parts.Reverse();
+            return string.Join("/", parts);
         }
 
         private static void Restore(O5Window? w, Vector2 pos, Vector2 size) {
@@ -650,7 +976,84 @@ namespace EMUI.Host {
             key == "launcher" ? _launcher : key == "settings" ? _settingsWin : key == "profiler" ? _profilerWin
             : _mods.FirstOrDefault(m => "mod:" + m.D.ModId == key)?.Window;
 
-        private static O5Theme ThemeFor(string name) => name == "light" ? O5Theme.Light : name == "overlayer" ? O5Theme.Overlayer : O5Theme.Dark;
+        // ================================================================== i18n · auto_persist
+
+        /// <summary>창에 쓸 언어: 고정 언어 > (auto + 게임 언어 따르기) ADOFAI 언어 > 문서 default_lang.</summary>
+        private string CurrentLanguage() => GameLanguage.Effective(_settings.Language, _settings.FollowGameLanguage, _gameLangTag);
+
+        private string? ReadGameLanguage() {
+            try { return GameLanguage.ToTag(_gameLangField?.GetValue(null)?.ToString()); }
+            catch { return null; }
+        }
+
+        /// <summary>1초마다 ADOFAI 언어를 확인하고, 바뀌었으면 언어를 따르는 열린 창을 다시 만듭니다.</summary>
+        private void PollGameLanguage() {
+            _nextLangPoll = Time.unscaledTime + 1f;
+            if (_gameLangField == null) return;
+            var tag = ReadGameLanguage();
+            if (tag == _gameLangTag) return;
+            var before = CurrentLanguage();
+            _gameLangTag = tag;
+            if (CurrentLanguage() == before) return;
+            MelonLogger.Msg($"[EMUI] Game language changed -> {tag ?? "?"}; refreshing EMUI windows.");
+            ReopenDocWindows();
+            _launcherDirty = true;
+        }
+
+        private static string PersistPath(ModEntry e) =>
+            Path.Combine(Path.Combine(Path.Combine(MelonEnvironment.UserDataDirectory, "EMUI"), SafeFileName(e.D.ModId)), "settings.json");
+
+        private static string SafeFileName(string s) {
+            foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
+            return s;
+        }
+
+        private static EmuiDocument? ParseForPersist(ModEntry e) {
+            var bag = new DiagnosticBag(e.D.ModId + ".emui");
+            var doc = EmuiDocument.Load(e.SourceOverride ?? e.Generated!.Source, e.D.ModId + ".emui", bag);
+            return bag.HasErrors ? null : doc;
+        }
+
+        /// <summary>auto_persist: 등록 시 저장값을 불러옵니다. 모드 검증에 거부된 값은 기본값을 유지합니다.</summary>
+        private int LoadPersist(ModEntry e) {
+            if (e.Generated == null || e.Generated.PersistSlots.Count == 0) return 0;
+            var path = PersistPath(e);
+            if (!File.Exists(path)) return 0;
+            try {
+                var doc = ParseForPersist(e);
+                if (doc == null) return 0;
+                var rejected = new List<string>();
+                int n = PersistLogic.Load(e.Generated, doc, File.ReadAllText(path, Encoding.UTF8), rejected);
+                if (rejected.Count > 0) MelonLogger.Warning($"[EMUI] '{e.D.ModId}' 저장값 중 적용하지 않은 항목: {string.Join(", ", rejected)}");
+                return n;
+            } catch (Exception ex) {
+                MelonLogger.Error($"[EMUI] '{e.D.ModId}' 저장값 불러오기 실패: {ex}");
+                return 0;
+            }
+        }
+
+        /// <summary>값이 확정될 때마다 0.5초 뒤 저장 (디바운스).</summary>
+        private void SchedulePersist(ModEntry e) {
+            if (e.Generated == null || e.Generated.PersistSlots.Count == 0) return;
+            e.SaveDue = Time.unscaledTime + 0.5f;
+        }
+
+        private void FlushPersist(ModEntry e) {
+            if (e.SaveDue < 0f) return;
+            e.SaveDue = -1f;
+            try {
+                var doc = ParseForPersist(e);
+                if (doc == null) return;
+                var path = PersistPath(e);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var tmp = path + ".tmp";
+                File.WriteAllText(tmp, PersistLogic.Save(e.Generated!, doc), new UTF8Encoding(false));
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tmp, path);
+            } catch (Exception ex) {
+                MelonLogger.Warning($"[EMUI] '{e.D.ModId}' 설정 저장 실패: {ex.Message}");
+            }
+        }
 
         // ================================================================== developer mode
 
@@ -671,8 +1074,12 @@ namespace EMUI.Host {
         private void CreateProfilerWindow() {
             _profilerWin = CreateWindow("emui.profiler", "EMUI 프로파일러", new Vector2(460f, 220f), new Vector2(300f, 140f), true);
             _profilerWin.CloseRequested += _ => SetDeveloperMode(false);
-            var row = O5Factory.Row(_ctx!, _profilerWin.Content, 180f);
+            // 창이 내용을 잘라 내므로, 긴 줄은 줄바꿈하고 넘치면 스크롤합니다.
+            var (_, content, _) = O5Factory.ScrollView(_ctx!, _profilerWin.Content, spacing: 4f);
+            var row = O5Factory.Row(_ctx!, content, 260f);
             _profilerText = O5Factory.ControlText(_ctx!, row, _ctx!.Theme.FontSizeBody * 0.9f);
+            _profilerText.textWrappingMode = TMPro.TextWrappingModes.Normal;
+            _profilerText.alignment = TMPro.TextAlignmentOptions.TopLeft;
             _profilerText.text = "측정 중...";
         }
 
@@ -724,12 +1131,7 @@ namespace EMUI.Host {
                 var reason = HotReloadCompat.Check(current, next);
                 if (reason != null) { MelonLogger.Warning($"[EMUI] Hot reload 거부 ('{modId}'): {reason} → 리빌드 필요"); continue; }
                 e.SourceOverride = text;
-                if (e.Window != null) {
-                    var pos = e.Window.Rect.anchoredPosition;
-                    CloseWindow(e);
-                    ToggleWindow(e);
-                    if (e.Window != null) e.Window.Rect.anchoredPosition = pos;
-                }
+                RebuildWindow(e);
                 MelonLogger.Msg($"[EMUI] Hot reloaded '{modId}'.");
             }
         }

@@ -72,6 +72,9 @@ namespace EMUI.Format.Config {
                     switch (e) {
                         case 'n': sb.Append('\n'); break;
                         case 't': sb.Append('\t'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 'b': sb.Append('\b'); break;
+                        case 'f': sb.Append('\f'); break;
                         case 'u': sb.Append((char)int.Parse(s.Substring(i, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture)); i += 4; break;
                         default: sb.Append(e); break;
                     }

@@ -28,10 +28,14 @@ namespace EMUI.Host.Logic {
         }
 
         /// <summary>
-        /// 새 창 위치: 화면 중앙에서 시작해 기존 창과 왼쪽 위 모서리가 겹치지 않을 때까지 계단식으로 이동하고 클램핑합니다.
+        /// 새 창 위치 (Windows의 새 창처럼): 기준 창(<paramref name="anchor"/>, 보통 런처나 방금 쓰던 창)의 왼쪽 위 모서리에서
+        /// 오른쪽 아래로 한 칸 비켜 연 뒤, 기존 창과 왼쪽 위 모서리가 겹치지 않을 때까지 한 칸씩 더 비키고 화면 안으로 클램핑합니다.
+        /// 기준 창이 없으면 화면 중앙에서 시작합니다.
         /// </summary>
-        public static WinRect PlaceNew(float w, float h, IReadOnlyList<WinRect> existing, float canvasW, float canvasH) {
-            var start = new WinRect(0f, 0f, w, h);
+        public static WinRect PlaceNew(float w, float h, IReadOnlyList<WinRect> existing, float canvasW, float canvasH, WinRect? anchor = null) {
+            var start = anchor is WinRect a
+                ? new WinRect(a.Left + CascadeStep + w / 2f, a.Top - CascadeStep - h / 2f, w, h)
+                : new WinRect(0f, 0f, w, h);
             for (int i = 0; i < 64; i++) {
                 var c = Clamp(new WinRect(start.X + i * CascadeStep, start.Y - i * CascadeStep, w, h), canvasW, canvasH);
                 bool taken = false;

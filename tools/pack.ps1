@@ -28,7 +28,7 @@ Copy-Item "$root/external/O5Kit/src/O5Kit/ThirdParty/GTweens/LICENSE" "$stage/li
 EMUI $version
 
 설치: 이 압축의 Mods/ 와 UserLibs/ 폴더를 A Dance of Fire and Ice 설치 폴더(MelonLoader 0.7.x)에 덮어씁니다.
-런처: Ctrl+Shift+F10 (EMUI 설정에서 변경)
+런처: Ctrl+G (EMUI 설정에서 변경)
 
 주의: 모드와 모드 로더는 게임 크래시나 안정성 문제를 일으킬 수 있습니다.
 ADOFAI가 업데이트되면 모드 로더를 삭제하고, 호환 버전이 확인된 뒤 다시 설치하세요.

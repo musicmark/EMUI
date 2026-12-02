@@ -8,7 +8,8 @@ namespace EMUI.Bridge {
     /// </summary>
     public static class EmuiContract {
         public const int Major = 1;
-        public const int Minor = 0;
+        /// <summary>1.1: EmuiHotkeys(중앙 단축키 테이블) 추가.</summary>
+        public const int Minor = 1;
 
         public static Version Version { get; } = new Version(Major, Minor);
 

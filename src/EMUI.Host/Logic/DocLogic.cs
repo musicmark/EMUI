@@ -21,6 +21,30 @@ namespace EMUI.Host.Logic {
         }
     }
 
+    /// <summary>i18n: ADOFAI 언어(UnityEngine.SystemLanguage 이름) → .emui 언어 태그 (spec/EMUI_FORMAT.md §4.2, 소문자 BCP 47).</summary>
+    public static class GameLanguage {
+        private static readonly Dictionary<string, string> Map = new Dictionary<string, string>(StringComparer.Ordinal) {
+            ["English"] = "en", ["Korean"] = "ko", ["Japanese"] = "ja",
+            ["ChineseSimplified"] = "zh-cn", ["Chinese"] = "zh-cn", ["ChineseTraditional"] = "zh-tw",
+            ["Spanish"] = "es", ["Portuguese"] = "pt", ["French"] = "fr", ["German"] = "de", ["Italian"] = "it",
+            ["Russian"] = "ru", ["Polish"] = "pl", ["Vietnamese"] = "vi", ["Czech"] = "cs", ["Turkish"] = "tr",
+            ["Romanian"] = "ro", ["Indonesian"] = "id", ["Thai"] = "th", ["Dutch"] = "nl", ["Arabic"] = "ar",
+            ["Ukrainian"] = "uk", ["Hungarian"] = "hu", ["Swedish"] = "sv", ["Finnish"] = "fi", ["Danish"] = "da",
+            ["Norwegian"] = "no", ["Greek"] = "el", ["Hebrew"] = "he", ["Bulgarian"] = "bg", ["Slovak"] = "sk",
+        };
+
+        /// <returns>알 수 없는 언어면 null (문서 default_lang 사용).</returns>
+        public static string? ToTag(string? systemLanguage) =>
+            systemLanguage != null && Map.TryGetValue(systemLanguage, out var t) ? t : null;
+
+        /// <summary>
+        /// 실제로 쓸 언어. 사용자가 언어를 고정했으면 그 값, "auto"이고 게임 언어 따르기가 켜져 있으면 게임 언어,
+        /// 아니면 "auto"(= 문서 default_lang).
+        /// </summary>
+        public static string Effective(string setting, bool followGame, string? gameTag) =>
+            setting != "auto" && !string.IsNullOrEmpty(setting) ? setting : followGame && gameTag != null ? gameTag : "auto";
+    }
+
     /// <summary>핫리로드 호환성 (ARCHITECTURE.md §4.1): ID 집합과 위젯 타입이 같아야 정적 바인딩을 그대로 쓸 수 있습니다.</summary>
     public static class HotReloadCompat {
         /// <returns>호환되면 null, 아니면 이유.</returns>

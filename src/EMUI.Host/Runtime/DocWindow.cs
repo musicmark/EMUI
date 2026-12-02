@@ -8,7 +8,9 @@ using EMUI.Format;
 using EMUI.Format.Toml;
 using EMUI.Host.Logic;
 using EMUI.O5Kit.Control;
+using EMUI.O5Kit.Behaviour;
 using EMUI.O5Kit.Core;
+using EMUI.O5Kit.Eval;
 using EMUI.O5Kit.Factory;
 using TMPro;
 using UnityEngine;
@@ -38,18 +40,22 @@ namespace EMUI.Host.Runtime {
         }
 
         private readonly O5Context _ctx;
+        private readonly RectTransform _popups;
         private readonly EmuiDocument _doc;
         private readonly IEmuiGeneratedWindow _w;
         private readonly string _lang;
         private readonly Action<string, Exception> _fault;
+        private readonly Action? _committed;
         private readonly EmuiBindContext _bind = new EmuiBindContext();
         private readonly List<Slot> _slots = new List<Slot>();
         private bool _pushing;
 
         public List<O5Object> Controls { get; } = new List<O5Object>();
 
-        public DocWindow(O5Context ctx, EmuiDocument doc, IEmuiGeneratedWindow w, string language, Action<string, Exception> fault) {
-            _ctx = ctx; _doc = doc; _w = w; _lang = language; _fault = fault;
+        /// <param name="committed">사용자가 값을 확정해 받아들여졌을 때 (auto_persist 저장 예약용).</param>
+        /// <param name="popups">색 선택 팝업을 띄울 팝업 레이어 (모든 창 위, 창 바깥까지 표시).</param>
+        public DocWindow(O5Context ctx, RectTransform popups, EmuiDocument doc, IEmuiGeneratedWindow w, string language, Action<string, Exception> fault, Action? committed = null) {
+            _ctx = ctx; _popups = popups; _doc = doc; _w = w; _lang = language; _fault = fault; _committed = committed;
         }
 
         public string Text(string? raw) => TextResolver.Resolve(_doc, raw, _lang);
@@ -91,6 +97,7 @@ namespace EMUI.Host.Runtime {
             if (_pushing) return;
             bool accepted = false;
             if (!Guard(what, () => accepted = set())) return;
+            if (accepted) _committed?.Invoke();
             RefreshAll(); // 거부(롤백)되었으면 이전 값이 다시 표시되고, 받아들였으면 조건이 갱신됩니다.
         }
 
@@ -163,6 +170,7 @@ namespace EMUI.Host.Runtime {
                     showDeleteButton: false, showActiveToggle: toggleable);
                 AddSlot(n, cardRect.gameObject, null, null);
                 foreach (var c in n.Children) BuildNode(c, contentRect);
+                ConfigureFoldout(cardRect, n.GetBool("collapsible"), n.GetBool("default_open", true));
                 return;
             }
             // segmented·color_picker는 자체 LayoutElement로 크기를 정하므로 레이아웃 그룹 부모에 직접 만듭니다
@@ -216,12 +224,18 @@ namespace EMUI.Host.Runtime {
                 }
                 case "input_field": {
                     bool numeric = n.ValueType == Format.ValueType.Number;
+                    bool mathEval = numeric && n.GetBool("math_eval");
                     var inp = O5Factory.Input(_ctx, cell, n.Id, o => {
                         o.Placeholder = Text(n.GetString("placeholder"));
                         o.Multiline = n.GetBool("multiline");
                         o.Monospace = n.GetBool("monospace");
                         o.OnEndEdit = text => Commit(numeric ? "SetNumber" : "SetString", () => {
                             if (!numeric) return _w.SetString(slot, text ?? "");
+                            if (mathEval) {
+                                // math_eval: "1+2*PI" 같은 수식 (O5Kit Evaluator). 해석 실패면 롤백.
+                                var (r, st) = Evaluator<double>.Evaluate(text ?? "", _w.GetNumber(slot));
+                                return st != EvalState.Error && st != EvalState.Same && _w.SetNumber(slot, r);
+                            }
                             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && _w.SetNumber(slot, d);
                         });
                     });
@@ -271,6 +285,7 @@ namespace EMUI.Host.Runtime {
                 case "color_picker": {
                     var cp = O5Factory.ColorPicker(_ctx, cell, n.Id, o => {
                         o.Label = label;
+                        o.CanvasRect = _popups; // O5Kit 필수 옵션 (없으면 예외): 창은 내용을 잘라 내므로 팝업은 창 밖 팝업 레이어에 띄움
                         o.OnComplete = c => Commit("SetColor", () => _w.SetColor(slot, ThemeColors.ToRgba(c)));
                     });
                     control = cp;
@@ -301,6 +316,22 @@ namespace EMUI.Host.Runtime {
             if (selfLayout && control != null) root.gameObject.name = $"{n.Type}:{n.Id}";
             AddTooltip(n, root);
             AddSlot(n, root.gameObject, control, push);
+        }
+
+        /// <summary>
+        /// O5Kit 카드는 제목을 누르면 항상 접히므로, collapsible = false면 제목 클릭과 접기 아이콘을 끄고,
+        /// default_open = false면 처음에 한 번 접어 둡니다 (spec/EMUI_FORMAT.md §2: 기본값 collapsible=false, default_open=true).
+        /// </summary>
+        private static void ConfigureFoldout(RectTransform card, bool collapsible, bool defaultOpen) {
+            var trigger = card.Find("Header/TitleTrigger");
+            if (trigger == null) return;
+            if (!collapsible) {
+                var g = trigger.GetComponent<Graphic>();
+                if (g != null) g.raycastTarget = false;
+                foreach (Transform child in trigger) if (child.name != "TitleText") child.gameObject.SetActive(false);
+                return;
+            }
+            if (!defaultOpen) trigger.GetComponent<OventHandler>()?.OnClick?.Invoke(UnityEngine.EventSystems.PointerEventData.InputButton.Left);
         }
 
         private void AddTooltip(EmuiNode n, Transform cell) {

@@ -39,6 +39,11 @@
   </Target>
 
   <ItemGroup>
+    <!-- EMUI 자체 소스 (O5Kit 원본이 아닌 파일) -->
+    <Compile Include="EmuiRawInput.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="UnityEngine"><HintPath>$(ManagedPath)/UnityEngine.dll</HintPath></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedPath)/UnityEngine.CoreModule.dll</HintPath></Reference>
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedPath)/UnityEngine.IMGUIModule.dll</HintPath></Reference>

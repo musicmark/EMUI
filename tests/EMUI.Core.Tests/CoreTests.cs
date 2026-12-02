@@ -75,7 +75,7 @@ public class SettingsTests {
         var s = HostSettings.FromJson(json);
         Assert.InRange(s.UiScale, HostSettings.MinScale, HostSettings.MaxScale);
         Assert.Equal("dark", s.Theme);
-        Assert.Equal("Ctrl+Shift+F10", s.ToggleKey);
+        Assert.Equal("Ctrl+G", s.ToggleKey);
     }
 
     [Theory]
