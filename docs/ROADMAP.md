@@ -63,27 +63,29 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 > **목표**: Phase 0 스켈레톤을 O5Kit 기반의 완성된 Mono(`netstandard2.1`) 런타임으로 확장하고, 여러 모드의 창을 충돌 없이 띄우고 관리하는 런처/윈도우 코어를 구축합니다.
 
 ### 주요 작업
-- [ ] `EMUI.Bridge`:
-  - [ ] major 단위 어셈블리 네이밍(`EMUI.Bridge.{major}`, `AssemblyName` = 파일명) 및 추가 전용 ABI 규칙
-  - [ ] 최소 ABI 계약(`IEmuiHost`, `IEmuiWindowProvider`, `EmuiModDescriptor` + `RequiredContract` 버전 협상, `RegisterWindow`/`UnregisterWindow` 대칭 API)
-  - [ ] 공개 API 변경 검사(빌드 시 이전 릴리스 대비 삭제·시그니처 변경 차단)
-  - [ ] Mono 참조 구성(게임 `Managed/` 직접 참조, `netstandard2.1`) 및 게임 `Managed/`에 실제 존재하는 BCL API만 사용하는지 검증
-- [ ] `EMUI.Core` (O5Kit 기반):
-  - [ ] 루트 Canvas + **창별 중첩 `Canvas` 격리**(`sub_canvas_per_window`)
-  - [ ] Linear / Gamma 색공간 보정 엔진 (`CanvasRenderer.SetColor` + 사용 가능 시 `vertexColorAlwaysGammaSpace`)
-  - [ ] `EMUIWindowManager` (스마트 캐스케이드 배치, 경계 클램핑, `BringToFront`, `ESC` 포커스 스택, 일괄 정렬 Cascade/Tile/Close All)
-  - [ ] `DirtyScheduler` (이벤트 드리븐 더티 틱, 유휴 시 EMUI 측 틱 0회 / 0 B 할당)
-  - [ ] `LazyMountController` (지연 마운트 & 닫힘 시 언마운트/풀 반환)
-  - [ ] `SharedResourceCache` (단일 폰트·프로시저럴 9-slice 셰이프·아이콘 아틀라스 공유)
-  - [ ] `FaultIsolationGuard` (창별 `try/catch` 샌드박스 & 폴백 에러 패널)
-  - [ ] 시맨틱 테마 엔진(`@color.*` 토큰 해석, Dark/Light/High-Contrast 내장)
-- [ ] `EMUI.Host`:
-  - [ ] MelonLoader 진입점, 중앙 런처 바(트레이, 검색, Pin, 열림 상태 뱃지)
-  - [ ] `Player.log` modded 표기
-  - [ ] 전역 EMUI 설정 창(스케일, 테마, 언어, 단축키, Host 전역 최적화 옵션, **개발자 모드 토글**)
-  - [ ] **개발자 모드 전용** 내장 경량 UI 프로파일러 (창별 GameObject 수 · 리빌드 ms · 더티 틱 횟수 · EMUI GC 할당량) 및 인게임 핫리로드 파일 감시/IPC 수신기
-  - [ ] `Repository.json` 기반 업데이트 확인 & 배포 패키지(`Mods/EMUI.Host.dll`, `UserLibs/EMUI.Bridge.{major}.dll`)
-- [ ] `tests/EMUI.Core.Tests` (순수 .NET 로직 단위 테스트)
+- [x] `EMUI.Bridge`:
+  - [x] major 단위 어셈블리 네이밍(`EMUI.Bridge.{major}`, `AssemblyName` = 파일명) 및 추가 전용 ABI 규칙
+  - [x] 최소 ABI 계약(`IEmuiHost`, `IEmuiWindowProvider`, `EmuiModDescriptor` + `RequiredContract` 버전 협상, `RegisterWindow`/`UnregisterWindow` 대칭 API)
+  - [x] 공개 API 변경 검사(`api/EMUI.Bridge.1.txt` 기준선 + 테스트로 삭제·시그니처 변경 차단)
+  - [x] Mono 참조 구성(게임 `Managed/` 직접 참조, `netstandard2.1`)
+  - [ ] 게임 `Managed/`에 실제 존재하는 BCL API만 사용하는지 자동 검증 (Phase 3로 이월)
+- [x] `EMUI.Core` (O5Kit 기반) — Host 런타임에서 구현:
+  - [x] 루트 Canvas
+  - [ ] *(Phase 3로 이월)* **창별 중첩 `Canvas` 격리**(`sub_canvas_per_window`): 정렬 재정의 없이 창마다 `GraphicRaycaster`를 두면 창 간 클릭 판정 순서가 깨져 Phase 2에서 끔. 정렬 순서 직접 관리 방식으로 재도입
+  - [x] *(O5Kit `O5ColorSpace` 사용, 인게임 색 육안 확인 필요)* Linear / Gamma 색공간 보정 엔진 (`CanvasRenderer.SetColor` + 사용 가능 시 `vertexColorAlwaysGammaSpace`)
+  - [x] `EMUIWindowManager` (스마트 캐스케이드 배치, 경계 클램핑, `BringToFront`, `ESC` 포커스 스택, 일괄 정렬 Cascade/Tile/Close All)
+  - [x] *(부분)* `DirtyScheduler`: 열린 창이 없으면 틱 0회. 열린 창의 컨트롤 틱 제거와 0 B 할당 측정은 Phase 3로 이월
+  - [x] `LazyMountController` (지연 마운트 & 닫힘 시 언마운트. 풀 반환·닫힘 시 유지 힌트는 Phase 3)
+  - [x] `SharedResourceCache` (단일 O5Context가 폰트·셰이프·아이콘 공유) (단일 폰트·프로시저럴 9-slice 셰이프·아이콘 아틀라스 공유)
+  - [x] `FaultIsolationGuard` (창별 `try/catch` 샌드박스 & 폴백 에러 패널)
+  - [x] 시맨틱 테마 엔진(`@color.*` 토큰 해석, Dark/Light/Overlayer. High-Contrast는 Phase 3)
+- [x] `EMUI.Host`:
+  - [x] MelonLoader 진입점, 중앙 런처 바(트레이, 검색, Pin, 열림 상태 뱃지)
+  - [x] `Player.log` modded 표기
+  - [x] 전역 EMUI 설정 창(스케일, 테마, 언어, 단축키, Host 전역 최적화 옵션, **개발자 모드 토글**)
+  - [x] **개발자 모드 전용** 내장 경량 UI 프로파일러 (창별 GameObject·컨트롤 수 · 프레임당 EMUI 시간 · 틱 생략 비율 · 활성 모듈) 및 인게임 핫리로드 파일 감시 (리빌드 ms·GC 할당량·IPC는 Phase 3/Studio)
+  - [x] 배포 패키지 `tools/pack.ps1` (`Mods/EMUI.Host.dll`, `UserLibs/EMUI.Bridge.{major}.dll`, `UserLibs/EMUI.Core.dll`, 라이선스·소스 링크). MelonLoader에는 Repository.json 자동 업데이트가 없어 제외
+- [x] `tests/EMUI.Core.Tests` (배치·설정·텍스트·핫리로드 호환 + Bridge API 기준선) — 결과: [`PHASE2_RESULTS.md`](PHASE2_RESULTS.md)
 
 ### 완료 기준 (Exit Criteria)
 - `Release` (Mono) 빌드 성공 및 실제 ADOFAI(MelonLoader)에서 로드 확인.
@@ -103,6 +105,7 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [ ] 입력 위젯: `Slider`, `InputField`, `Dropdown`, `MultiDropdown`, `Segmented`, `ColorPicker`
   - [ ] *(확장)* `VirtualList` (셀 풀링 기반 가상 스크롤, `template` 레이아웃)
   - [ ] 레이아웃 컨테이너: `Row`, `Column`, `Grid`, `ScrollView`
+- [ ] 창별 중첩 `Canvas` 재도입 (`sortingOrder` 직접 관리, 툴팁·드롭다운 목록이 창 위에 뜨는지 검증. Phase 2에서 이월)
 - [ ] `EMUI.Systems` (Opt-in 모듈):
   - [ ] `ConditionalUI` (`enable_if` / `visible_if` 정적 평가기, 유효성 검증 롤백)
   - [ ] `I18n` (`@key` O(1) 조회 + ADOFAI 언어 변경 자동 동기화, 읽기 전용 조회)

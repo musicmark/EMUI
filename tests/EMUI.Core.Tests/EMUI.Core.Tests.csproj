@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Host의 Unity 비의존 로직(src/EMUI.Host/Logic)과 Bridge 공개 API 기준선 테스트 -->
+  <ItemGroup>
+    <Compile Include="../../src/EMUI.Host/Logic/*.cs" LinkBase="HostLogic" />
+    <Compile Include="../../src/EMUI.Format/**/*.cs" Exclude="../../src/EMUI.Format/obj/**;../../src/EMUI.Format/bin/**" LinkBase="Format" />
+    <ProjectReference Include="../../src/EMUI.Bridge/EMUI.Bridge.csproj" />
+  </ItemGroup>
+</Project>

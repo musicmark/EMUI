@@ -101,7 +101,7 @@ Roslyn Source Generator는 소스를 **추가만** 할 수 있고 컴파일의 �
 | `unmount_on_close` | 창별 런타임 힌트 | `true` | 창이 닫히면 UI 트리 Destroy 또는 풀 반환 |
 | `object_pool` | 창별 런타임 힌트 | `true` | 드롭다운 항목 및 `virtual_list` 셀 오브젝트 풀링 |
 | `sub_canvas_per_window` | 창별 런타임 힌트 | `true` | 해당 모드 창에 중첩 Canvas를 두어 타 창 리빌드 전파 차단 |
-| `event_driven_tick` | Host 전역 | `true` | 유휴 시 EMUI 측 틱 0회, 활성 상호작용/애니메이션 컨트롤만 갱신 |
+| `event_driven_tick` | Host 전역 | `true` | 열린 EMUI 창이 없으면 컨트롤 틱 0회 (창이 열려 있을 때의 틱 축소는 Phase 3) |
 | `shared_resources` | Host 전역 | `true` | 폰트·9-slice 셰이프·아이콘 아틀라스를 허브에서 1벌만 공유 |
 
 - **빌드 타임**: 모드 빌드 결과물만 바꿉니다. 두 모드 모두 적용됩니다.

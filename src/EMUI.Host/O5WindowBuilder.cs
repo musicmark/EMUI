@@ -2,8 +2,8 @@
 using System;
 using System.Collections.Generic;
 using EMUI.Bridge;
-using O5Kit.Core;
-using O5Kit.Factory;
+using EMUI.O5Kit.Core;
+using EMUI.O5Kit.Factory;
 using UnityEngine;
 
 namespace EMUI.Host {
@@ -13,12 +13,14 @@ namespace EMUI.Host {
         private readonly Transform _content;
         private readonly string _modId;
         private readonly List<O5Object> _controls;
+        private readonly Action<string, Exception> _fault;
 
-        public O5WindowBuilder(O5Context ctx, Transform content, string modId, List<O5Object> controls) {
+        public O5WindowBuilder(O5Context ctx, Transform content, string modId, List<O5Object> controls, Action<string, Exception> fault) {
             _ctx = ctx;
             _content = content;
             _modId = modId;
             _controls = controls;
+            _fault = fault;
         }
 
         public void Toggle(string id, string label, bool value, Action<bool> onChanged) {
@@ -39,10 +41,10 @@ namespace EMUI.Host {
             }));
         }
 
-        // 최소 크래시 격리: 모드 콜백 예외가 Host와 다른 모드로 번지지 않게 합니다.
+        // 크래시 격리: 모드 콜백 예외는 Host가 해당 창만 에러 카드로 바꿉니다.
         private void Guard(Action action) {
             try { action(); }
-            catch (Exception e) { MelonLoader.MelonLogger.Error($"[EMUI] '{_modId}' callback threw: {e}"); }
+            catch (Exception e) { _fault("callback", e); }
         }
     }
 }

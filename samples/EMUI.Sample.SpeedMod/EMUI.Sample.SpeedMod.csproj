@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 인게임 검증용: EMUI.Sample.Settings의 settings.emui + SpeedModSettings를 MelonMod로 등록합니다 (.emui 런타임 구성 경로). -->
+  <PropertyGroup>
+    <AssemblyName>EMUI.Sample.SpeedMod</AssemblyName>
+    <EmuiEnable>true</EmuiEnable>
+    <EnableDefaultEmuiItems>false</EnableDefaultEmuiItems>
+    <EmuiConfigFile>$(MSBuildThisFileDirectory)../EMUI.Sample.Settings/emui.conf</EmuiConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../EMUI.Sample.Settings/SpeedModSettings.cs" Link="SpeedModSettings.cs" />
+    <EmuiFile Include="../EMUI.Sample.Settings/UI/settings.emui" />
+  </ItemGroup>
+</Project>

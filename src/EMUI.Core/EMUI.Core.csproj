@@ -2,7 +2,9 @@
   <!--
     EMUI.Core: O5Kit(LGPL-3.0-or-later, external/O5Kit 서브모듈) 소스를 EMUI 전용 어셈블리로 컴파일합니다.
     다른 모드(예: Overlayer)가 쓰는 O5Kit.{major}.{minor}.dll과 정적 상태(TickAll, 단축키 등)를 공유하지 않기 위해
-    별도 어셈블리 이름을 씁니다. 네임스페이스는 O5Kit.* 그대로이며, 원본 저작권 표기를 유지합니다.
+    별도 어셈블리 이름을 쓰고, 네임스페이스도 EMUI.O5Kit.*로 옮깁니다(tools/VendorO5Kit, 빌드 시 obj에 생성).
+    같은 전체 형식 이름이 두 어셈블리에 있으면 이름으로 형식을 찾는 다른 모드가 EMUI 쪽 형식을 잘못 집을 수 있어
+    미리 분리합니다(예방 조치). 원본 저작권 표기는 그대로 유지됩니다.
   -->
   <PropertyGroup>
     <TargetFramework>$(EmuiRuntimeTfm)</TargetFramework>
@@ -15,9 +17,26 @@
     <EmuiDeployDir>UserLibs</EmuiDeployDir>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <_VendorProj>$(MSBuildThisFileDirectory)../../tools/VendorO5Kit/VendorO5Kit.csproj</_VendorProj>
+    <_VendorDll>$(MSBuildThisFileDirectory)../../tools/VendorO5Kit/bin/Release/VendorO5Kit.dll</_VendorDll>
+  </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(O5KitSrc)/**/*.cs" Exclude="$(O5KitSrc)/obj/**;$(O5KitSrc)/bin/**" />
+    <_VendorInputs Include="$(O5KitSrc)/**/*.cs" Exclude="$(O5KitSrc)/obj/**;$(O5KitSrc)/bin/**" />
   </ItemGroup>
+  <Target Name="EmuiBuildVendorTool" Inputs="$(_VendorProj);$(MSBuildThisFileDirectory)../../tools/VendorO5Kit/Program.cs" Outputs="$(_VendorDll)">
+    <MSBuild Projects="$(_VendorProj)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework" />
+    <MSBuild Projects="$(_VendorProj)" Targets="Build" Properties="Configuration=Release" RemoveProperties="TargetFramework" />
+  </Target>
+  <!-- IntermediateOutputPath는 SDK가 프로젝트 본문 평가 뒤에 정하므로, 이를 쓰는 경로는 타깃 안에서 정의합니다
+       (본문에 두면 빈 값이 되어 소스 폴더에 생성됨). -->
+  <Target Name="EmuiVendorO5Kit" DependsOnTargets="EmuiBuildVendorTool" BeforeTargets="BeforeCompile;CoreCompile">
+    <PropertyGroup><_VendorDir>$(IntermediateOutputPath)vendor/O5Kit/</_VendorDir></PropertyGroup>
+    <Exec Command="dotnet &quot;$(_VendorDll)&quot; &quot;$(O5KitSrc)&quot; &quot;$(_VendorDir)&quot;" StandardOutputImportance="low" />
+    <ItemGroup>
+      <Compile Include="$(_VendorDir)**/*.cs" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <Reference Include="UnityEngine"><HintPath>$(ManagedPath)/UnityEngine.dll</HintPath></Reference>
@@ -45,13 +64,13 @@
     <_IfgProj>$(MSBuildThisFileDirectory)../../tools/IconFontGen/IconFontGen.csproj</_IfgProj>
     <_IfgDll>$(MSBuildThisFileDirectory)../../tools/IconFontGen/bin/Release/IconFontGen.dll</_IfgDll>
     <_IconManifest>$(O5KitSrc)/Asset/Icons/icons.json</_IconManifest>
-    <_IconFontOut>$(IntermediateOutputPath)Icons/O5KitIcons.ttf</_IconFontOut>
   </PropertyGroup>
   <Target Name="EmuiBuildIconFontGen" Inputs="$(_IfgProj)" Outputs="$(_IfgDll)">
     <MSBuild Projects="$(_IfgProj)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework" />
     <MSBuild Projects="$(_IfgProj)" Targets="Build" Properties="Configuration=Release" RemoveProperties="TargetFramework" />
   </Target>
   <Target Name="EmuiGenerateIconFont" DependsOnTargets="EmuiBuildIconFontGen" BeforeTargets="AssignTargetPaths;PrepareResources;PrepareResourceNames">
+    <PropertyGroup><_IconFontOut>$(IntermediateOutputPath)Icons/O5KitIcons.ttf</_IconFontOut></PropertyGroup>
     <Exec Condition="!Exists('$(_IconFontOut)')" Command="dotnet &quot;$(_IfgDll)&quot; &quot;$(_IconManifest)&quot; &quot;$(_IconFontOut)&quot;" />
     <ItemGroup>
       <EmbeddedResource Include="$(_IconFontOut)" LogicalName="O5Kit.Asset.Font.O5KitIcons.ttf" />

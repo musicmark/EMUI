@@ -10,3 +10,6 @@ Directory.Build.props.user
 # Studio
 studio/node_modules/
 studio/src-tauri/target/
+
+# 배포 산출물
+/artifacts/

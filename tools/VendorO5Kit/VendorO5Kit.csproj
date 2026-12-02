@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- O5Kit 소스를 EMUI 전용 네임스페이스(EMUI.O5Kit.*)로 옮겨 obj에 복사하는 빌드 도구 (LGPL 수정 사항: 네임스페이스만 변경). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>

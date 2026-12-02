@@ -8,6 +8,11 @@
     <EmuiDeployDir>Mods</EmuiDeployDir>
   </PropertyGroup>
 
+  <!-- .emui 런타임 해석용: EMUI.Format 소스를 링크해 Host에 포함 (별도 DLL 없음) -->
+  <ItemGroup>
+    <Compile Include="../EMUI.Format/**/*.cs" Exclude="../EMUI.Format/obj/**;../EMUI.Format/bin/**" LinkBase="Format" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../EMUI.Bridge/EMUI.Bridge.csproj" Private="false" />
     <ProjectReference Include="../EMUI.Core/EMUI.Core.csproj" Private="false" />
@@ -18,6 +23,7 @@
     <Reference Include="UnityEngine"><HintPath>$(ManagedPath)/UnityEngine.dll</HintPath></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedPath)/UnityEngine.CoreModule.dll</HintPath></Reference>
     <Reference Include="UnityEngine.UI"><HintPath>$(ManagedPath)/UnityEngine.UI.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedPath)/UnityEngine.IMGUIModule.dll</HintPath></Reference>
     <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedPath)/UnityEngine.UIModule.dll</HintPath></Reference>
     <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedPath)/UnityEngine.TextRenderingModule.dll</HintPath></Reference>
     <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedPath)/Unity.TextMeshPro.dll</HintPath></Reference>

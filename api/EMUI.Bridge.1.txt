@@ -1,0 +1,94 @@
+EMUI.Attributes.EmuiActionAttribute::.ctor(System.String)
+EMUI.Attributes.EmuiActionAttribute::Id : System.String { get; }
+EMUI.Attributes.EmuiBindAttribute::.ctor(System.String)
+EMUI.Attributes.EmuiBindAttribute::Id : System.String { get; }
+EMUI.Attributes.EmuiBindAttribute::Persist : System.Boolean { get; set; }
+EMUI.Attributes.EmuiOnChangedAttribute::.ctor(System.String)
+EMUI.Attributes.EmuiOnChangedAttribute::Id : System.String { get; }
+EMUI.Attributes.EmuiValidateAttribute::.ctor(System.String)
+EMUI.Attributes.EmuiValidateAttribute::Id : System.String { get; }
+EMUI.Attributes.EmuiWindowAttribute::.ctor(System.String)
+EMUI.Attributes.EmuiWindowAttribute::DisplayName : System.String { get; set; }
+EMUI.Attributes.EmuiWindowAttribute::ModId : System.String { get; set; }
+EMUI.Attributes.EmuiWindowAttribute::Path : System.String { get; }
+EMUI.Bridge.EmuiBindContext::.ctor()
+EMUI.Bridge.EmuiBindContext::Clear() : System.Void
+EMUI.Bridge.EmuiBindContext::SetTooltip(System.Int32, System.Func<System.String>) : System.Void
+EMUI.Bridge.EmuiBindContext::TryGetTooltip(System.Int32, System.Func`1[[System.String, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&) : System.Boolean
+EMUI.Bridge.EmuiContract::Major : System.Int32 = 1
+EMUI.Bridge.EmuiContract::Minor : System.Int32 = 0
+EMUI.Bridge.EmuiContract::Satisfies(System.Version) : System.Boolean
+EMUI.Bridge.EmuiContract::Version : System.Version { get; }
+EMUI.Bridge.EmuiModDescriptor::.ctor(System.String, System.String)
+EMUI.Bridge.EmuiModDescriptor::DisplayName : System.String { get; }
+EMUI.Bridge.EmuiModDescriptor::Features : System.Collections.Generic.IReadOnlyList<System.String> { get; set; }
+EMUI.Bridge.EmuiModDescriptor::Height : System.Single { get; set; }
+EMUI.Bridge.EmuiModDescriptor::Hints : EMUI.Bridge.EmuiWindowHints { get; set; }
+EMUI.Bridge.EmuiModDescriptor::ModId : System.String { get; }
+EMUI.Bridge.EmuiModDescriptor::RequiredContract : System.Version { get; set; }
+EMUI.Bridge.EmuiModDescriptor::Width : System.Single { get; set; }
+EMUI.Bridge.EmuiRegistry::AttachHost(EMUI.Bridge.IEmuiHostSink, System.String) : System.Boolean
+EMUI.Bridge.EmuiRegistry::DetachHost(EMUI.Bridge.IEmuiHostSink) : System.Void
+EMUI.Bridge.EmuiRegistry::HostVersion : System.String { get; }
+EMUI.Bridge.EmuiRegistry::IsHostAttached : System.Boolean { get; }
+EMUI.Bridge.EmuiRegistry::Providers : System.Collections.Generic.IReadOnlyList<EMUI.Bridge.IEmuiWindowProvider> { get; }
+EMUI.Bridge.EmuiRegistry::Register(EMUI.Bridge.IEmuiWindowProvider) : System.Void
+EMUI.Bridge.EmuiRegistry::Unregister(System.String) : System.Boolean
+EMUI.Bridge.EmuiRegistryExtensions::RegisterWindow(EMUI.Bridge.IEmuiGeneratedWindow, System.Action) : EMUI.Bridge.GeneratedWindowProvider
+EMUI.Bridge.EmuiWindowHints::.ctor()
+EMUI.Bridge.EmuiWindowHints::LazyMount : System.Boolean { get; set; }
+EMUI.Bridge.EmuiWindowHints::ObjectPool : System.Boolean { get; set; }
+EMUI.Bridge.EmuiWindowHints::SubCanvasPerWindow : System.Boolean { get; set; }
+EMUI.Bridge.EmuiWindowHints::UnmountOnClose : System.Boolean { get; set; }
+EMUI.Bridge.GeneratedWindowProvider::.ctor(EMUI.Bridge.IEmuiGeneratedWindow, System.Action)
+EMUI.Bridge.GeneratedWindowProvider::Build(EMUI.Bridge.IEmuiWindowBuilder) : System.Void
+EMUI.Bridge.GeneratedWindowProvider::Descriptor : EMUI.Bridge.EmuiModDescriptor { get; }
+EMUI.Bridge.GeneratedWindowProvider::OnClosed() : System.Void
+EMUI.Bridge.GeneratedWindowProvider::Window : EMUI.Bridge.IEmuiGeneratedWindow { get; }
+EMUI.Bridge.IEmuiGeneratedWindow::Descriptor : EMUI.Bridge.EmuiModDescriptor { get; }
+EMUI.Bridge.IEmuiGeneratedWindow::DynamicBind(EMUI.Bridge.EmuiBindContext) : System.Void
+EMUI.Bridge.IEmuiGeneratedWindow::GetBool(System.Int32) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::GetColor(System.Int32) : System.UInt32
+EMUI.Bridge.IEmuiGeneratedWindow::GetIndex(System.Int32) : System.Int32
+EMUI.Bridge.IEmuiGeneratedWindow::GetNumber(System.Int32) : System.Double
+EMUI.Bridge.IEmuiGeneratedWindow::GetObject(System.Int32) : System.Object
+EMUI.Bridge.IEmuiGeneratedWindow::GetString(System.Int32) : System.String
+EMUI.Bridge.IEmuiGeneratedWindow::Invoke(System.Int32) : System.Void
+EMUI.Bridge.IEmuiGeneratedWindow::IsEnabled(System.Int32) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::IsVisible(System.Int32) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::PersistSlots : System.Collections.Generic.IReadOnlyList<System.Int32> { get; }
+EMUI.Bridge.IEmuiGeneratedWindow::ResetAllToDefaults() : System.Void
+EMUI.Bridge.IEmuiGeneratedWindow::SetBool(System.Int32, System.Boolean) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::SetColor(System.Int32, System.UInt32) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::SetIndex(System.Int32, System.Int32) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::SetNumber(System.Int32, System.Double) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::SetString(System.Int32, System.String) : System.Boolean
+EMUI.Bridge.IEmuiGeneratedWindow::Source : System.String { get; }
+EMUI.Bridge.IEmuiHostSink::OnRegistered(EMUI.Bridge.IEmuiWindowProvider) : System.Void
+EMUI.Bridge.IEmuiHostSink::OnUnregistered(EMUI.Bridge.IEmuiWindowProvider) : System.Void
+EMUI.Bridge.IEmuiListSource::Count : System.Int32 { get; }
+EMUI.Bridge.IEmuiListSource::event Changed : System.Action
+EMUI.Bridge.IEmuiListSource<T>::Item : T { get; }
+EMUI.Bridge.IEmuiWindowBuilder::Button(System.String, System.String, System.Action) : System.Void
+EMUI.Bridge.IEmuiWindowBuilder::Toggle(System.String, System.String, System.Boolean, System.Action<System.Boolean>) : System.Void
+EMUI.Bridge.IEmuiWindowProvider::Build(EMUI.Bridge.IEmuiWindowBuilder) : System.Void
+EMUI.Bridge.IEmuiWindowProvider::Descriptor : EMUI.Bridge.EmuiModDescriptor { get; }
+EMUI.Bridge.IEmuiWindowProvider::OnClosed() : System.Void
+class EMUI.Attributes.EmuiActionAttribute : System.Attribute
+class EMUI.Attributes.EmuiBindAttribute : System.Attribute
+class EMUI.Attributes.EmuiOnChangedAttribute : System.Attribute
+class EMUI.Attributes.EmuiValidateAttribute : System.Attribute
+class EMUI.Attributes.EmuiWindowAttribute : System.Attribute
+class EMUI.Bridge.EmuiBindContext
+class EMUI.Bridge.EmuiContract
+class EMUI.Bridge.EmuiModDescriptor
+class EMUI.Bridge.EmuiRegistry
+class EMUI.Bridge.EmuiRegistryExtensions
+class EMUI.Bridge.EmuiWindowHints
+class EMUI.Bridge.GeneratedWindowProvider
+interface EMUI.Bridge.IEmuiGeneratedWindow
+interface EMUI.Bridge.IEmuiHostSink
+interface EMUI.Bridge.IEmuiListSource
+interface EMUI.Bridge.IEmuiListSource<T>
+interface EMUI.Bridge.IEmuiWindowBuilder
+interface EMUI.Bridge.IEmuiWindowProvider

@@ -49,5 +49,7 @@ dotnet test EMUI.sln -c Release   # 포맷·설정·Generator 테스트
 
 - 필요: .NET SDK 9 이상, ADOFAI(Mono) + MelonLoader 0.7.x 설치본(참조 어셈블리용).
 - 배포: `EMUI.Bridge.1.dll`·`EMUI.Core.dll` → `UserLibs/`, `EMUI.Host.dll`(+ 샘플 모드) → `Mods/`. `Directory.Build.props.user`에서 `EmuiDeploy=true`면 빌드 후 자동 복사합니다.
+- 배포 zip: `powershell -File tools/pack.ps1` → `artifacts/EMUI-<버전>.zip` (DLL + 라이선스 + 설치 안내).
+- 모드에서 생성 창 등록: `new MySettings().RegisterWindow();` (예: [`samples/EMUI.Sample.SpeedMod`](samples/EMUI.Sample.SpeedMod)).
 - `.emui` + C# 바인딩 사용 예: [`samples/EMUI.Sample.Settings`](samples/EMUI.Sample.Settings) (`EmuiEnable=true` 프로젝트는 `EMUI.Build` 태스크와 `EMUI.Generator`가 자동 적용, 게임 설치 불필요).
-- 런처 열기: `Ctrl+Shift+F10`. 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기).
+- 런처 열기: `Ctrl+Shift+F10`. 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기). 개발자 모드(EMUI 설정)에서는 프로파일러 창과 `UserData/EMUI/HotReload/<ModId>.emui` 핫리로드가 켜집니다.
