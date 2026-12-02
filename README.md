@@ -52,4 +52,7 @@ dotnet test EMUI.sln -c Release   # 포맷·설정·Generator 테스트
 - 배포 zip: `powershell -File tools/pack.ps1` → `artifacts/EMUI-<버전>.zip` (DLL + 라이선스 + 설치 안내).
 - 모드에서 생성 창 등록: `new MySettings().RegisterWindow();` (예: [`samples/EMUI.Sample.SpeedMod`](samples/EMUI.Sample.SpeedMod)).
 - `.emui` + C# 바인딩 사용 예: [`samples/EMUI.Sample.Settings`](samples/EMUI.Sample.Settings) (`EmuiEnable=true` 프로젝트는 `EMUI.Build` 태스크와 `EMUI.Generator`가 자동 적용, 게임 설치 불필요).
-- 런처 열기: `Ctrl+G` (EMUI 설정에서 변경). 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기). 개발자 모드(EMUI 설정)에서는 프로파일러 창과 `UserData/EMUI/HotReload/<ModId>.emui` 핫리로드가 켜집니다.
+- 런처 열기: `Ctrl+G` (EMUI 설정에서 변경). 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기), `--emui-phase3-test`(Phase 3 시스템 자동 확인). 개발자 모드(EMUI 설정)에서는 프로파일러 창과 `UserData/EMUI/HotReload/<ModId>.emui` 핫리로드가 켜집니다.
+- 모드 단축키(계약 1.1): `EmuiHotkeys.Register(modId, "id", "표시 이름", "Ctrl+Shift+S", () => ...)`. 충돌 감지·재지정(EMUI 설정)·입력칸 타이핑 중 차단은 Host가 처리합니다.
+- 소스 내장형(source-embedded): `emui.conf`에 `mode = "source-embedded"`를 두고, 모드 초기화 때 `<RootNamespace>.Emui.EmuiEmbedded.Start(settings, "Ctrl+Shift+M")`를 부릅니다. 켠 위젯만 모드 DLL에 들어가고, EMUI가 설치돼 있으면 런처에 합류, 없으면 단독 창으로 동작합니다. 이 모드는 `EMUI.Bridge`를 참조하지 않습니다 (예: [`samples/EMUI.Sample.Embedded`](samples/EMUI.Sample.Embedded)).
+- 게임 API 호환 검사: `dotnet test`가 EMUI 런타임 DLL이 쓰는 표준 라이브러리 API가 게임 `Managed/`에 있는지 확인합니다(게임 경로가 설정된 경우).

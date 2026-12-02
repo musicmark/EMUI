@@ -97,7 +97,10 @@ namespace EMUI.Format.Config {
         public static readonly IReadOnlyDictionary<string, bool> OptimizeDefaults = new Dictionary<string, bool>(StringComparer.Ordinal) {
             ["lazy_mount"] = true, ["unmount_on_close"] = true, ["static_codegen"] = true, ["binary_layout"] = false,
             ["shared_resources"] = true, ["object_pool"] = true, ["event_driven_tick"] = true, ["sub_canvas_per_window"] = true,
+            ["bundled_fonts"] = false,
         };
+        /// <summary>source-embedded 전용 (hub-linked에서는 Host가 폰트를 공유하므로 무시, EMUI013).</summary>
+        public static readonly IReadOnlyList<string> EmbeddedOnlyOptimize = new[] { "bundled_fonts" };
         /// <summary>Host 전역 최적화 (hub-linked에서는 무시, EMUI013).</summary>
         public static readonly IReadOnlyList<string> HostGlobalOptimize = new[] { "event_driven_tick", "shared_resources" };
 
@@ -241,6 +244,10 @@ namespace EMUI.Format.Config {
                 foreach (var key in EmuiFeatures.HostGlobalOptimize)
                     if (explicitOptimize.TryGetValue(key, out var at))
                         diag.Add(C.HostGlobalOptimize, at.line, at.col, $"'{key}'는 Host 전역 옵션이라 hub-linked 모드에서는 무시됩니다 (전역 EMUI 설정에서 변경).");
+            if (r.Mode == BuildMode.HubLinked)
+                foreach (var key in EmuiFeatures.EmbeddedOnlyOptimize)
+                    if (explicitOptimize.TryGetValue(key, out var at))
+                        diag.Add(C.HostGlobalOptimize, at.line, at.col, $"'{key}'는 source-embedded 전용이라 hub-linked 모드에서는 무시됩니다 (Host의 공유 폰트 사용).");
             return r;
         }
 

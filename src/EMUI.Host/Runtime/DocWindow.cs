@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
+// source-embedded 모드(EMUI_EMBEDDED)에서는 이 파일이 모드 DLL에 함께 컴파일되며, emui.conf에서 켠 위젯(EMUI_USE_*)만 남습니다.
+// Host 빌드에는 EMUI_EMBEDDED가 없으므로 모든 위젯이 들어갑니다. (O5Kit 파일 선택: src/EMUI.Source/EMUI.Source.targets)
+#if !EMUI_EMBEDDED || EMUI_USE_SLIDER || EMUI_USE_INPUT_FIELD || EMUI_USE_COLOR_PICKER
+#define EMUI_HAS_EVAL
+#endif
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,7 +15,9 @@ using EMUI.Host.Logic;
 using EMUI.O5Kit.Control;
 using EMUI.O5Kit.Behaviour;
 using EMUI.O5Kit.Core;
+#if EMUI_HAS_EVAL
 using EMUI.O5Kit.Eval;
+#endif
 using EMUI.O5Kit.Factory;
 using TMPro;
 using UnityEngine;
@@ -161,6 +168,7 @@ namespace EMUI.Host.Runtime {
 
         private void BuildWidget(EmuiNode n, Transform parent) {
             int slot = n.IdSlot;
+#if !EMUI_EMBEDDED || EMUI_USE_CARD
             if (n.Type == "card") {
                 bool toggleable = n.GetBool("toggleable");
                 bool active = true;
@@ -173,6 +181,7 @@ namespace EMUI.Host.Runtime {
                 ConfigureFoldout(cardRect, n.GetBool("collapsible"), n.GetBool("default_open", true));
                 return;
             }
+#endif
             // segmented·color_picker는 자체 LayoutElement로 크기를 정하므로 레이아웃 그룹 부모에 직접 만듭니다
             // (Row 안에 넣으면 부모가 크기를 잡아 주지 않아 기본 정사각형으로 찌그러짐). 나머지는 Row 셀 안에 만듭니다.
             bool selfLayout = n.Type == "segmented" || n.Type == "color_picker";
@@ -208,6 +217,7 @@ namespace EMUI.Host.Runtime {
                     push = () => t.Set(_w.GetBool(slot), false);
                     break;
                 }
+#if !EMUI_EMBEDDED || EMUI_USE_SLIDER
                 case "slider": {
                     double min = n.GetNumber("min") ?? 0, max = n.GetNumber("max") ?? 1;
                     var s = O5Factory.Slider(_ctx, cell, n.Id, o => {
@@ -222,6 +232,8 @@ namespace EMUI.Host.Runtime {
                     push = () => s.Set(_w.GetNumber(slot), false);
                     break;
                 }
+#endif
+#if !EMUI_EMBEDDED || EMUI_USE_INPUT_FIELD
                 case "input_field": {
                     bool numeric = n.ValueType == Format.ValueType.Number;
                     bool mathEval = numeric && n.GetBool("math_eval");
@@ -231,11 +243,13 @@ namespace EMUI.Host.Runtime {
                         o.Monospace = n.GetBool("monospace");
                         o.OnEndEdit = text => Commit(numeric ? "SetNumber" : "SetString", () => {
                             if (!numeric) return _w.SetString(slot, text ?? "");
+#if !EMUI_EMBEDDED || EMUI_USE_MATH_EVAL
                             if (mathEval) {
                                 // math_eval: "1+2*PI" 같은 수식 (O5Kit Evaluator). 해석 실패면 롤백.
                                 var (r, st) = Evaluator<double>.Evaluate(text ?? "", _w.GetNumber(slot));
                                 return st != EvalState.Error && st != EvalState.Same && _w.SetNumber(slot, r);
                             }
+#endif
                             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && _w.SetNumber(slot, d);
                         });
                     });
@@ -245,6 +259,8 @@ namespace EMUI.Host.Runtime {
                         : () => inp.Set(_w.GetString(slot), false);
                     break;
                 }
+#endif
+#if !EMUI_EMBEDDED || EMUI_USE_DROPDOWN
                 case "dropdown": {
                     var opts = n.Options.Select(Text).ToList();
                     var d = O5Factory.DropDown<int>(_ctx, cell, n.Id, o => {
@@ -257,6 +273,8 @@ namespace EMUI.Host.Runtime {
                     push = () => d.Set(_w.GetIndex(slot), false);
                     break;
                 }
+#endif
+#if !EMUI_EMBEDDED || EMUI_USE_SEGMENTED
                 case "segmented": {
                     var opts = n.Options.Select(Text).ToList();
                     var sg = O5Factory.Segmented<int>(_ctx, cell, n.Id, o => {
@@ -269,6 +287,8 @@ namespace EMUI.Host.Runtime {
                     push = () => sg.Set(_w.GetIndex(slot), false);
                     break;
                 }
+#endif
+#if !EMUI_EMBEDDED || EMUI_USE_MULTI_DROPDOWN
                 case "multi_dropdown": {
                     var opts = n.Options.Select(Text).ToList();
                     var bits = Enumerable.Range(0, Math.Min(32, opts.Count)).Select(i => (EmuiBits)(1u << i)).ToList();
@@ -282,6 +302,8 @@ namespace EMUI.Host.Runtime {
                     push = () => md.Set((EmuiBits)unchecked((uint)_w.GetIndex(slot)), false);
                     break;
                 }
+#endif
+#if !EMUI_EMBEDDED || EMUI_USE_COLOR_PICKER
                 case "color_picker": {
                     var cp = O5Factory.ColorPicker(_ctx, cell, n.Id, o => {
                         o.Label = label;
@@ -292,6 +314,7 @@ namespace EMUI.Host.Runtime {
                     push = () => cp.Set(ThemeColors.FromRgba(_w.GetColor(slot)), false);
                     break;
                 }
+#endif
                 case "separator": {
                     var le = cell.GetComponent<LayoutElement>();
                     le.preferredHeight = (float)(n.GetNumber("thickness") ?? 1) + 8f;

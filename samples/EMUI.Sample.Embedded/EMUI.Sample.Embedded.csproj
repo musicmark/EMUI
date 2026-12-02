@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- source-embedded 샘플 (minimal 프리셋). 위젯·런타임이 이 DLL 안에 들어가며, Host가 있으면 런처에 합류합니다. -->
+  <PropertyGroup>
+    <AssemblyName>EMUI.Sample.Embedded</AssemblyName>
+    <RootNamespace>EMUI.Sample.Embedded</RootNamespace>
+    <EmuiEnable>true</EmuiEnable>
+  </PropertyGroup>
+  <Import Project="../embedded.unity-refs.props" />
+</Project>

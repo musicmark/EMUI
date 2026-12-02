@@ -68,10 +68,10 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [x] 최소 ABI 계약(`IEmuiHost`, `IEmuiWindowProvider`, `EmuiModDescriptor` + `RequiredContract` 버전 협상, `RegisterWindow`/`UnregisterWindow` 대칭 API)
   - [x] 공개 API 변경 검사(`api/EMUI.Bridge.1.txt` 기준선 + 테스트로 삭제·시그니처 변경 차단)
   - [x] Mono 참조 구성(게임 `Managed/` 직접 참조, `netstandard2.1`)
-  - [ ] 게임 `Managed/`에 실제 존재하는 BCL API만 사용하는지 자동 검증 (Phase 3로 이월)
+  - [x] 게임 `Managed/`에 실제 존재하는 BCL API만 사용하는지 자동 검증 (Phase 3에서 완료)
 - [x] `EMUI.Core` (O5Kit 기반) — Host 런타임에서 구현:
   - [x] 루트 Canvas
-  - [ ] *(Phase 3로 이월)* **창별 중첩 `Canvas` 격리**(`sub_canvas_per_window`): 정렬 재정의 없이 창마다 `GraphicRaycaster`를 두면 창 간 클릭 판정 순서가 깨져 Phase 2에서 끔. 정렬 순서 직접 관리 방식으로 재도입
+  - [x] *(Phase 3에서 완료)* **창별 중첩 `Canvas` 격리**(`sub_canvas_per_window`): Phase 2에서는 정렬 재정의 없이 넣어 클릭 판정 순서가 깨져 껐고, Phase 3에서 정렬 순서 직접 관리 방식으로 재도입
   - [x] *(O5Kit `O5ColorSpace` 사용, 인게임 색 육안 확인 필요)* Linear / Gamma 색공간 보정 엔진 (`CanvasRenderer.SetColor` + 사용 가능 시 `vertexColorAlwaysGammaSpace`)
   - [x] `EMUIWindowManager` (스마트 캐스케이드 배치, 경계 클램핑, `BringToFront`, `ESC` 포커스 스택, 일괄 정렬 Cascade/Tile/Close All)
   - [x] *(부분)* `DirtyScheduler`: 열린 창이 없으면 틱 0회. 열린 창의 컨트롤 틱 제거와 0 B 할당 측정은 Phase 3로 이월
@@ -100,19 +100,24 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 > **목표**: 위젯과 생태계 모듈을 기본 비활성화 원칙으로 구현하고(Host에는 전체 포함 + 지연 활성화, Source-Embedded는 `#if EMUI_USE_*`), Hub-Linked & Source-Embedded 샘플 모드 2종으로 검증합니다.
 
 ### 주요 작업
-- [ ] `EMUI.Controls`:
-  - [ ] 기본 위젯: `Label`, `Button`, `Toggle`, `Separator`, `Card`
-  - [ ] 입력 위젯: `Slider`, `InputField`, `Dropdown`, `MultiDropdown`, `Segmented`, `ColorPicker`
+> 결과: `docs/PHASE3_RESULTS.md`
+- [x] 위젯 (`EMUI.Controls` 별도 어셈블리 대신 O5Kit 기반 EMUI.Core + `.emui` 런타임 구성으로 제공):
+  - [x] 기본 위젯: `Label`, `Button`, `Toggle`, `Separator`, `Card` (`collapsible`/`default_open` 포함)
+  - [x] 입력 위젯: `Slider`, `InputField`, `Dropdown`, `MultiDropdown`, `Segmented`, `ColorPicker`
   - [ ] *(확장)* `VirtualList` (셀 풀링 기반 가상 스크롤, `template` 레이아웃)
-  - [ ] 레이아웃 컨테이너: `Row`, `Column`, `Grid`, `ScrollView`
-- [ ] 창별 중첩 `Canvas` 재도입 (`sortingOrder` 직접 관리, 툴팁·드롭다운 목록이 창 위에 뜨는지 검증. Phase 2에서 이월)
-- [ ] `EMUI.Systems` (Opt-in 모듈):
-  - [ ] `ConditionalUI` (`enable_if` / `visible_if` 정적 평가기, 유효성 검증 롤백)
-  - [ ] `I18n` (`@key` O(1) 조회 + ADOFAI 언어 변경 자동 동기화, 읽기 전용 조회)
-  - [ ] `AutoPersist` (디바운스 JSON 저장/로드)
-  - [ ] `HotkeyManager` (중앙 단축키 테이블, 충돌 감지/재바인딩, 입력 포커스 시 키 차단)
-  - [ ] *(확장)* `MathEval` (O5Kit `Eval` 기반, 숫자 입력칸 사칙연산 & 상수 `PI`), `Profiles` (Import/Export), `UndoRedo` (`Ctrl+Z`/`Ctrl+Y`), `Tween`
-- [ ] `samples/SampleMod.HubLinked` & `samples/SampleMod.Embedded` 구현 및 빌드 크기/메모리 벤치마크
+  - [x] 레이아웃 컨테이너: `Row`, `Column`, `Grid`, `ScrollView`
+- [x] 창별 중첩 `Canvas` 재도입 (`sortingOrder` 직접 관리, 툴팁·색 선택 팝업은 팝업 레이어. Phase 2에서 이월)
+- [x] 시스템 (`EMUI.Systems` 별도 어셈블리 대신 Host `Systems/`·`Logic/`):
+  - [x] `ConditionalUI` (`enable_if` / `visible_if` 정적 평가기, 유효성 검증 롤백)
+  - [x] `I18n` (`@key` 조회 + ADOFAI 언어 자동 동기화, 읽기 전용 조회)
+  - [x] `AutoPersist` (디바운스 JSON 저장/로드)
+  - [x] `HotkeyManager` (중앙 단축키 테이블 = Bridge 1.1 `EmuiHotkeys`, 충돌 감지/재바인딩, 입력 포커스 시 키 차단 — 최소 Harmony 패치)
+  - [x] *(확장)* `MathEval` (O5Kit `Eval` 기반, 숫자 입력칸 수식 & 상수 `PI`)
+  - [ ] *(확장)* `Profiles` (Import/Export), `UndoRedo` (`Ctrl+Z`/`Ctrl+Y`), `Tween` 옵션
+- [x] Source-Embedded 모드 (`src/EMUI.Source`: 위젯별 선택 컴파일, Host 합류 또는 단독 실행, `bundled_fonts` 선택)
+- [x] 샘플: Hub-Linked = `EMUI.Sample.SpeedMod`, Source-Embedded = `EMUI.Sample.Embedded` (+ 크기 비교용 `EmbeddedFull`), 빌드 크기 측정
+- [x] 게임 `Managed/`에 실제 존재하는 BCL API만 쓰는지 자동 검사 (Phase 2에서 이월, `GameApiCompatTests`)
+- [x] 고대비 테마, 모두 최소화, `unmount_on_close = false` (Phase 2에서 이월)
 
 ### 완료 기준 (Exit Criteria)
 - Source-Embedded 모드: `Minimal` 프리셋 DLL이 `Full` 프리셋 DLL 크기의 **50% 이하** (초기 목표, 측정값 기록).

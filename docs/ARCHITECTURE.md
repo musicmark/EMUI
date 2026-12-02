@@ -22,7 +22,7 @@
 | **선정된 Opt-in 생태계 모듈** | 모드별 크래시 격리 · 통합 단축키 충돌 감지/입력 차단 · 조건부 UI(`enable_if`/`visible_if`/검증 롤백) · 자동 설정 저장/프로필/Undo-Redo · 다국어(`@key` + ADOFAI 언어 동기화) · 가상 스크롤(`virtual_list`) · 수식 입력기(`math_eval`) · `.emui` 린터 & 시맨틱 테마 토큰(`@color.*`) |
 | **개발자 모드 한정 기능** | 전역 설정의 **개발자 모드(Developer Mode)** 토글 ON 시에만 **내장 경량 UI 프로파일러** 및 **인게임 핫리로드 수신기** 활성화 (OFF 시 오버헤드 0) |
 | **명시적 제외 범위** | ① 클릭 투과 인게임 HUD/오버레이 모드 (기존 오버레이 모드와 역할 중복) ② 최상위 공용 `PopupLayer` 포커스 스택 ③ 규정 안내용 강제 UI 배너. 단, 7BG 규정이 요구하는 **로그 modded 표기**는 Host가 수행 (`RUNTIME_AND_COMPLIANCE.md` §5) |
-| **레벨 플레이 중 동작** | 런처와 EMUI 창은 레벨 플레이 중에도 그대로 동작함(의도된 동작). EMUI는 게임 입력을 주입하지 않으며 Harmony 패치를 쓰지 않음 (§5.1) |
+| **레벨 플레이 중 동작** | 런처와 EMUI 창은 레벨 플레이 중에도 그대로 동작함(의도된 동작). EMUI는 게임 입력을 주입하지 않음. Harmony 패치는 **EMUI 입력칸에 포커스가 있는 동안 게임 키 입력을 막는 용도 하나만** 씀 (§5.1, 2026-12-02 결정) |
 | **저장소 구성** | **단일 모노레포** (`C# EMUI Lib + MSBuild Task + Roslyn Generator + Svelte/Tauri Studio`). `repo/` 참고 저장소는 저장소·릴리스에서 제외 |
 
 ---
@@ -84,7 +84,7 @@ flowchart TB
    - 위젯 팩토리와 서브시스템은 **지연 초기화(Lazy Module Activation)** 되어 실제 사용하는 모드가 없을 경우 메모리에 올라가지 않습니다.
 3. **소비자 모드의 2가지 빌드 토폴로지**
    - **Hub-Linked 모드 (표준)**: `EMUI.Host`의 공유 런타임을 사용하며, 모드 DLL에는 `.emui`에서 생성된 바인딩 코드·정수 ID·디스크립터만 컴파일됩니다. 여기서 피처 설정은 `#if` 게이팅이 아니라 **사용 선언**으로, 빌드 시 미선언 기능 사용을 차단하고 런타임에는 Host가 선언된 모듈만 지연 활성화합니다. `[optimize]` 옵션 중 창별 힌트는 디스크립터로 전달되어 해당 모드 창에만 적용되고, Host 전역 옵션은 전역 EMUI 설정을 따릅니다 (`spec/EMUI_CONFIG.md` §2, §5).
-   - **Source-Embedded 모드 (순수 LVGL 스타일)**: `EMUI.Source`를 직접 포함해 `emui.conf`에 명시된 `#if EMUI_USE_*` 위젯 구현만 선택 컴파일하여 모드 DLL 용량을 최소화하고, 런타임에 `EMUI.Bridge`와 `EMUI.Host`가 감지되면 중앙 런처 바에 자동 합류합니다(없으면 단독 폴백). 폴백이 가능하도록 Bridge 타입은 모드의 상시 로드 타입 시그니처·필드에 노출하지 않고, `[MethodImpl(NoInlining)]` 격리 클래스 안에서 `try/catch`(`FileNotFoundException`/`TypeLoadException`) 프로브로만 접근합니다.
+   - **Source-Embedded 모드 (순수 LVGL 스타일)**: `src/EMUI.Source`(`EMUI.Source.targets`)가 O5Kit 사본(켠 위젯의 파일만), `.emui` 해석·창 구성 코드(위젯 분기는 `#if EMUI_USE_*`), 임베디드 런타임을 **모드 전용 이름공간**(기본 `<RootNamespace>.Emui`)으로 옮겨 모드 DLL에 함께 컴파일하고, 생성 코드가 쓰는 Bridge 계약(`EMUI.Bridge`/`EMUI.Attributes`)은 사본으로 넣습니다. 모드는 실제 `EMUI.Bridge.1.dll`을 **컴파일 시점에 참조하지 않습니다**. 실행 중에 Bridge 어셈블리를 이름으로 찾아, 있으면 Bridge 인터페이스를 구현하는 어댑터를 Reflection.Emit으로 만들어 중앙 런처에 합류하고, 없거나 몇 초 안에 Host가 붙지 않으면 단독 창으로 폴백합니다. 정적 어댑터를 두지 않으므로 Bridge가 없어도 모드의 어떤 형식도 로드에 실패하지 않습니다(다른 모드의 `Assembly.GetTypes()` 스캔에도 안전). 번들 폰트(약 1.1 MB)는 `[optimize] bundled_fonts = true`일 때만 넣고, 기본은 OS 글꼴을 씁니다.
 
 ---
 
@@ -177,7 +177,7 @@ public partial class SpeedModSettings
 
 ### 5.1 중앙 런처 바 (Tray)
 - **단일 토글 단축키** (기본 `Ctrl+G`, 유저 재바인딩 가능). ADOFAI 레벨 에디터·메뉴 단축키(Ctrl+C/D/F/H/L/N/O/P/Q/S/U/V/X/Y/Z 등)와 UMM(`Ctrl+F10`)과 겹치지 않는 조합이며, 모드 단축키와 겹치면 설정 창에 ⚠로 표시합니다.
-- **레벨 플레이 중 동작**: 런처 단축키와 EMUI 창은 메뉴·에디터·일시정지뿐 아니라 **레벨 플레이 중에도 동작**합니다(플레이 중 설정을 바꾸는 사용 사례를 위해 의도된 동작). ADOFAI는 대부분의 키·클릭을 탭 입력으로 받으므로, 플레이 중 단축키나 창 클릭이 판정에 들어갈 수 있다는 점을 사용자 안내에 적습니다. EMUI는 게임 입력을 주입하지 않으며 Harmony 패치를 쓰지 않습니다.
+- **레벨 플레이 중 동작**: 런처 단축키와 EMUI 창은 메뉴·에디터·일시정지뿐 아니라 **레벨 플레이 중에도 동작**합니다(플레이 중 설정을 바꾸는 사용 사례를 위해 의도된 동작). ADOFAI는 대부분의 키·클릭을 탭 입력으로 받으므로, 플레이 중 단축키나 창 클릭이 판정에 들어갈 수 있다는 점을 사용자 안내에 적습니다. EMUI는 게임 입력을 주입하지 않습니다. 유일한 Harmony 패치는 입력 차단용으로, EMUI 입력칸에 포커스가 있는 동안에만 `UnityEngine.Input` 키 메서드와 ADOFAI `RDInput`·`AsyncInput` 등이 "안 눌림"을 돌려주게 합니다 (`src/EMUI.Host/Systems/InputGate.cs`). 게임 타입을 이름으로 찾으므로 게임 업데이트로 대상이 없어지면 그 패치만 건너뜁니다.
 - **모드 탐색**: 등록된 모든 EMUI 모드 목록, 실시간 검색, 즐겨찾기(Pin), 창 열림 상태 뱃지.
 - **멀티 윈도우 제어**:
   - 신규 창 오픈 시 기존 창과 겹치지 않는 스마트 캐스케이드 배치 + 화면 경계 클램핑.

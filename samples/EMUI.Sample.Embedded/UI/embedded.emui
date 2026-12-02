@@ -1,0 +1,37 @@
+# source-embedded 샘플 창: minimal 프리셋 위젯(label, button, toggle)만 사용
+[meta]
+format = 1
+id = "emui.sample.embedded.main"
+default_lang = "en"
+
+[window]
+title = "@title"
+size = [380, 240]
+
+[widget.lbl_info]
+parent = "root"
+type = "label"
+text = "@info"
+
+[widget.tgl_enabled]
+parent = "root"
+type = "toggle"
+label = "@opt.enabled"
+default = true
+
+[widget.btn_ping]
+parent = "root"
+type = "button"
+label = "@btn.ping"
+
+[i18n.en]
+title = "Embedded Sample"
+info = "This window is compiled into the mod (source-embedded)."
+opt.enabled = "Enabled"
+btn.ping = "Ping"
+
+[i18n.ko]
+title = "임베디드 샘플"
+info = "이 창은 모드 안에 함께 컴파일되었습니다 (source-embedded)."
+opt.enabled = "사용"
+btn.ping = "핑"

@@ -5,11 +5,13 @@
   <PropertyGroup>
     <TargetFramework>$(EmuiRuntimeTfm)</TargetFramework>
     <_EmuiNoGameSample Condition="'$(MSBuildProjectName)' == 'EMUI.Sample.Settings'">true</_EmuiNoGameSample>
+    <!-- source-embedded 샘플: Bridge를 참조하지 않음 (계약 사본을 함께 컴파일하고, 실제 Bridge는 실행 중에 찾음. src/EMUI.Source) -->
+    <_EmuiEmbeddedSample Condition="$(MSBuildProjectName.StartsWith('EMUI.Sample.Embedded'))">true</_EmuiEmbeddedSample>
     <EmuiNeedsGame Condition="'$(_EmuiNoGameSample)' != 'true'">true</EmuiNeedsGame>
     <EmuiDeployDir Condition="'$(_EmuiNoGameSample)' != 'true'">Mods</EmuiDeployDir>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EMUI.Bridge/EMUI.Bridge.csproj" Private="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/EMUI.Bridge/EMUI.Bridge.csproj" Private="false" Condition="'$(_EmuiEmbeddedSample)' != 'true'" />
     <Reference Include="MelonLoader" Condition="'$(_EmuiNoGameSample)' != 'true'"><HintPath>$(MelonLoaderPath)/MelonLoader.dll</HintPath></Reference>
   </ItemGroup>
 </Project>

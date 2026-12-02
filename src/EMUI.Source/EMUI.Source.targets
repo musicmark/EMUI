@@ -1,0 +1,105 @@
+<Project>
+  <!--
+    EMUI.Source: source-embedded 모드 (emui.conf [emui] mode = "source-embedded", spec/EMUI_CONFIG.md §2).
+    EMUI.Build가 피처를 확정한 뒤(EmuiResolveFeatures), 모드 DLL에 다음을 함께 컴파일합니다:
+      1) O5Kit 사본 - 모드 전용 이름공간(EmuiEmbeddedNamespace.O5Kit)으로 옮기고, 켠 위젯의 파일만 선택
+      2) EMUI 공용 코드 - .emui 해석(EMUI.Format), 창 구성(DocWindow, 위젯 분기는 #if EMUI_USE_*), auto_persist·i18n 로직
+      3) 임베디드 런타임 - Host 합류 또는 단독 실행 (src/EMUI.Source/Runtime)
+      4) Bridge 계약 사본 (EMUI.Bridge / EMUI.Attributes) - 생성 코드와 사용자 코드가 쓰는 형식 (공개, 모드 DLL 안)
+    모드는 실제 EMUI.Bridge.1.dll을 참조하지 않습니다 (참조하면 사본과 형식 이름이 겹침). Host 합류는 실행 중에 Bridge를 찾아
+    리플렉션·Reflection.Emit으로 합니다 (Runtime/BridgeJoin.cs).
+    필요한 Unity 참조(UnityEngine 모듈, UI, TextMeshPro)는 모드 프로젝트가 가집니다.
+
+    프로퍼티:
+      EmuiEmbeddedNamespace  모드 전용 이름공간 (기본: $(RootNamespace).Emui)
+  -->
+  <PropertyGroup>
+    <_EmuiSrcRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_EmuiSrcRoot>
+    <_EmuiRepoRoot>$([MSBuild]::NormalizeDirectory('$(_EmuiSrcRoot)', '..'))</_EmuiRepoRoot>
+    <_EmuiVendorProj>$(_EmuiRepoRoot)tools/VendorO5Kit/VendorO5Kit.csproj</_EmuiVendorProj>
+    <_EmuiVendorDll>$(_EmuiRepoRoot)tools/VendorO5Kit/bin/Release/VendorO5Kit.dll</_EmuiVendorDll>
+    <_EmuiIfgProj>$(_EmuiRepoRoot)tools/IconFontGen/IconFontGen.csproj</_EmuiIfgProj>
+    <_EmuiIfgDll>$(_EmuiRepoRoot)tools/IconFontGen/bin/Release/IconFontGen.dll</_EmuiIfgDll>
+    <_EmuiO5KitSrc Condition="'$(O5KitSrc)' != ''">$(O5KitSrc)</_EmuiO5KitSrc>
+    <_EmuiO5KitSrc Condition="'$(O5KitSrc)' == ''">$(_EmuiRepoRoot)external/O5Kit/src/O5Kit</_EmuiO5KitSrc>
+  </PropertyGroup>
+
+  <Target Name="EmuiEmbedSource" DependsOnTargets="EmuiResolveFeatures" BeforeTargets="AssignTargetPaths;PrepareResourceNames;PrepareResources;CoreCompile">
+    <PropertyGroup>
+      <_EmuiEmbed Condition="'$(EmuiMode)' == 'source-embedded'">true</_EmuiEmbed>
+    </PropertyGroup>
+    <CallTarget Targets="_EmuiEmbedSourceCore" Condition="'$(_EmuiEmbed)' == 'true'" />
+  </Target>
+
+  <Target Name="_EmuiBuildEmbedTools" Inputs="$(_EmuiVendorProj);$(_EmuiRepoRoot)tools/VendorO5Kit/Program.cs" Outputs="$(_EmuiVendorDll)">
+    <MSBuild Projects="$(_EmuiVendorProj)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework" />
+    <MSBuild Projects="$(_EmuiVendorProj)" Targets="Build" Properties="Configuration=Release" RemoveProperties="TargetFramework" />
+  </Target>
+  <Target Name="_EmuiBuildIconTool" Inputs="$(_EmuiIfgProj)" Outputs="$(_EmuiIfgDll)">
+    <MSBuild Projects="$(_EmuiIfgProj)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework" />
+    <MSBuild Projects="$(_EmuiIfgProj)" Targets="Build" Properties="Configuration=Release" RemoveProperties="TargetFramework" />
+  </Target>
+
+  <!-- CallTarget으로 부르므로, 이 안에서 만든 프로퍼티·항목은 이후 CoreCompile에서도 보입니다(MSBuild 15+). -->
+  <Target Name="_EmuiEmbedSourceCore" DependsOnTargets="_EmuiBuildEmbedTools;_EmuiBuildIconTool">
+    <PropertyGroup>
+      <EmuiEmbeddedNamespace Condition="'$(EmuiEmbeddedNamespace)' == ''">$(RootNamespace).Emui</EmuiEmbeddedNamespace>
+      <_EmuiNs>$(EmuiEmbeddedNamespace)</_EmuiNs>
+      <_EmuiGen>$(IntermediateOutputPath)emui-embed/</_EmuiGen>
+      <_EmuiDefs>;$(_EmuiDefineConstants);</_EmuiDefs>
+      <_EmuiMapRuntime>--map EMUI.O5Kit=$(_EmuiNs).O5Kit --map EMUI.Format=$(_EmuiNs).Format --map EMUI.Host.Runtime=$(_EmuiNs).Runtime --map EMUI.Host.Logic=$(_EmuiNs).Logic --map EMUI.Embedded=$(_EmuiNs)</_EmuiMapRuntime>
+      <!-- 위젯 묶음: O5Kit 팩토리 파일이 여러 컨트롤을 함께 참조하는 단위 -->
+      <_EmuiSliderInput Condition="$(_EmuiDefs.Contains(';EMUI_USE_SLIDER;')) or $(_EmuiDefs.Contains(';EMUI_USE_INPUT_FIELD;')) or $(_EmuiDefs.Contains(';EMUI_USE_COLOR_PICKER;'))">true</_EmuiSliderInput>
+      <_EmuiSegmented Condition="$(_EmuiDefs.Contains(';EMUI_USE_SEGMENTED;'))">true</_EmuiSegmented>
+      <_EmuiColor Condition="$(_EmuiDefs.Contains(';EMUI_USE_COLOR_PICKER;'))">true</_EmuiColor>
+      <_EmuiCard Condition="$(_EmuiDefs.Contains(';EMUI_USE_CARD;'))">true</_EmuiCard>
+      <_EmuiFonts Condition="$(_EmuiDefs.Contains(';EMUI_OPT_BUNDLED_FONTS;'))">true</_EmuiFonts>
+      <DefineConstants>$(DefineConstants);EMUI_EMBEDDED</DefineConstants>
+      <LangVersion>preview</LangVersion>
+      <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+      <Nullable>enable</Nullable>
+      <NoWarn>$(NoWarn);CS1591;CS0618;CS0162;CS0168;CS0219;CS0414;CS0649;CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS8632</NoWarn>
+      <_EmuiIconFont>$(_EmuiGen)Icons/O5KitIcons.ttf</_EmuiIconFont>
+    </PropertyGroup>
+
+    <!-- 1) O5Kit 사본 -->
+    <Exec Command="dotnet &quot;$(_EmuiVendorDll)&quot; &quot;$(_EmuiO5KitSrc)&quot; &quot;$(_EmuiGen)o5kit&quot; --map O5Kit=$(_EmuiNs).O5Kit" StandardOutputImportance="low" />
+    <!-- 2)·3) 공용 코드와 런타임 -->
+    <Exec Command="dotnet &quot;$(_EmuiVendorDll)&quot; &quot;$(_EmuiSrcRoot)EMUI.Format&quot; &quot;$(_EmuiGen)format&quot; $(_EmuiMapRuntime)" StandardOutputImportance="low" />
+    <Exec Command="dotnet &quot;$(_EmuiVendorDll)&quot; &quot;$(_EmuiSrcRoot)EMUI.Source/Runtime&quot; &quot;$(_EmuiGen)runtime&quot; $(_EmuiMapRuntime)" StandardOutputImportance="low" />
+    <Exec Command="dotnet &quot;$(_EmuiVendorDll)&quot; &quot;%(_EmuiShared.Identity)&quot; &quot;$(_EmuiGen)shared&quot; $(_EmuiMapRuntime) --no-clean" StandardOutputImportance="low" />
+    <Exec Condition="!Exists('$(_EmuiIconFont)')" Command="dotnet &quot;$(_EmuiIfgDll)&quot; &quot;$(_EmuiO5KitSrc)/Asset/Icons/icons.json&quot; &quot;$(_EmuiIconFont)&quot;" />
+
+    <PropertyGroup>
+      <_EmuiO5Dir>$(_EmuiGen)o5kit/</_EmuiO5Dir>
+      <_EmuiO5Excl>$(_EmuiO5Dir)Control/O5SpriteEditor.cs;$(_EmuiO5Dir)Transition/**</_EmuiO5Excl>
+      <_EmuiO5Excl Condition="'$(_EmuiSliderInput)' != 'true'">$(_EmuiO5Excl);$(_EmuiO5Dir)Control/O5Slider*.cs;$(_EmuiO5Dir)Control/O5ValueScale.cs;$(_EmuiO5Dir)Control/O5Input*.cs;$(_EmuiO5Dir)Factory/O5FactorySliderInput.cs;$(_EmuiO5Dir)Eval/**</_EmuiO5Excl>
+      <_EmuiO5Excl Condition="'$(_EmuiSegmented)' != 'true'">$(_EmuiO5Excl);$(_EmuiO5Dir)Control/O5Segmented.cs;$(_EmuiO5Dir)Factory/O5FactorySegmented.cs</_EmuiO5Excl>
+      <_EmuiO5Excl Condition="'$(_EmuiColor)' != 'true'">$(_EmuiO5Excl);$(_EmuiO5Dir)Control/O5ColorPicker.cs;$(_EmuiO5Dir)Factory/O5FactoryColorPicker.cs</_EmuiO5Excl>
+      <_EmuiO5Excl Condition="'$(_EmuiCard)' != 'true'">$(_EmuiO5Excl);$(_EmuiO5Dir)Factory/O5FactoryCard.cs</_EmuiO5Excl>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- 항상 포함: O5InputBlocker(단축키 처리 O5Shortcut이 사용), 드롭다운 묶음(O5Dropdown.cs의 O5UiEvents를 공용 팩토리가 쓰고,
+           O5Dropdown은 팩토리 DropDown을, 팩토리는 MultiDropdown을 참조). 쓰지 않는 위젯 분기는 DocWindow의 #if로 빠집니다. -->
+      <_EmuiO5 Include="$(_EmuiO5Dir)**/*.cs" Exclude="$(_EmuiO5Excl)" />
+      <_EmuiO5 Include="$(_EmuiO5Dir)Control/O5InputBlocker.cs" Condition="'$(_EmuiSliderInput)' != 'true'" />
+
+      <Compile Include="@(_EmuiO5)" />
+      <Compile Include="$(_EmuiGen)format/**/*.cs;$(_EmuiGen)runtime/**/*.cs;$(_EmuiGen)shared/**/*.cs" />
+      <!-- 4) Bridge 계약 사본: 이름공간 그대로 (모드는 실제 Bridge를 참조하지 않으므로 겹치지 않음) -->
+      <Compile Include="$(_EmuiSrcRoot)EMUI.Bridge/Attributes.cs;$(_EmuiSrcRoot)EMUI.Bridge/IEmuiGeneratedWindow.cs;$(_EmuiSrcRoot)EMUI.Bridge/EmuiModDescriptor.cs;$(_EmuiSrcRoot)EMUI.Bridge/EmuiContract.cs" />
+
+      <!-- 에셋: 도형·아이콘은 항상, 글꼴은 bundled_fonts = true일 때만 (이름은 O5Kit 원본과 같게) -->
+      <_EmuiRes Include="$(_EmuiO5KitSrc)/Asset/**/*.png" Exclude="$(_EmuiO5KitSrc)/Asset/Image/Panel256.png;$(_EmuiO5KitSrc)/Asset/Image/Control256.png;$(_EmuiO5KitSrc)/Asset/Image/TopBar256.png;$(_EmuiO5KitSrc)/Asset/Image/Outline256.png;$(_EmuiO5KitSrc)/Asset/Image/Ring256.png" />
+      <_EmuiRes Condition="'$(_EmuiFonts)' == 'true'" Include="$(_EmuiO5KitSrc)/Asset/**/*.otf;$(_EmuiO5KitSrc)/Asset/**/*.ttf;$(_EmuiO5KitSrc)/Asset/Font/OFL-*.txt" />
+      <EmbeddedResource Include="@(_EmuiRes)" LogicalName="O5Kit.Asset.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.').Replace('/','.'))%(Filename)%(Extension)" />
+      <EmbeddedResource Include="$(_EmuiIconFont)" LogicalName="O5Kit.Asset.Font.O5KitIcons.ttf" />
+      <FileWrites Include="$(_EmuiGen)**/*" />
+    </ItemGroup>
+    <Message Importance="high" Text="EMUI source-embedded: $(_EmuiNs) (O5Kit files @(_EmuiO5->Count()), bundled fonts: $(_EmuiFonts))" />
+  </Target>
+
+  <ItemGroup>
+    <_EmuiShared Include="$(_EmuiSrcRoot)EMUI.Core/EmuiRawInput.cs;$(_EmuiSrcRoot)EMUI.Host/Runtime/DocWindow.cs;$(_EmuiSrcRoot)EMUI.Host/Logic/DocLogic.cs;$(_EmuiSrcRoot)EMUI.Host/Logic/PersistLogic.cs;$(_EmuiSrcRoot)EMUI.Host/Logic/HostSettings.cs" />
+  </ItemGroup>
+</Project>

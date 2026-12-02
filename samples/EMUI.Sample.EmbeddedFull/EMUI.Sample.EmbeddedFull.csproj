@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    크기 비교 전용 (게임에 배포하지 않음): EMUI.Sample.Embedded와 같은 코드를 full 프리셋(번들 폰트 없음)으로 빌드합니다.
+    Phase 3 완료 기준: Minimal DLL ≤ Full DLL의 50% (폰트 제외 기준, docs/PHASE3_RESULTS.md).
+  -->
+  <PropertyGroup>
+    <AssemblyName>EMUI.Sample.EmbeddedFull</AssemblyName>
+    <RootNamespace>EMUI.Sample.EmbeddedFull</RootNamespace>
+    <EmuiEnable>true</EmuiEnable>
+    <EmuiPreset>full</EmuiPreset>
+    <EnableDefaultEmuiItems>false</EnableDefaultEmuiItems>
+    <EmuiConfigFile>$(MSBuildThisFileDirectory)../EMUI.Sample.Embedded/emui.conf</EmuiConfigFile>
+  </PropertyGroup>
+  <Import Project="../embedded.unity-refs.props" />
+  <PropertyGroup>
+    <EmuiDeployDir></EmuiDeployDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmuiFile Include="../EMUI.Sample.Embedded/UI/embedded.emui" />
+    <Compile Include="../EMUI.Sample.Embedded/EmbeddedSettings.cs" />
+  </ItemGroup>
+</Project>

@@ -101,13 +101,15 @@ Roslyn Source Generator는 소스를 **추가만** 할 수 있고 컴파일의 �
 | `unmount_on_close` | 창별 런타임 힌트 | `true` | 창이 닫히면 UI 트리 Destroy 또는 풀 반환 |
 | `object_pool` | 창별 런타임 힌트 | `true` | 드롭다운 항목 및 `virtual_list` 셀 오브젝트 풀링 |
 | `sub_canvas_per_window` | 창별 런타임 힌트 | `true` | 해당 모드 창에 중첩 Canvas를 두어 타 창 리빌드 전파 차단 |
+| `bundled_fonts` | source-embedded 전용 | `false` | O5Kit 번들 폰트(SUIT·JetBrains Mono, 약 1.1 MB)를 모드 DLL에 넣음. `false`면 OS 글꼴(맑은 고딕 등) 사용. hub-linked에서는 무시(`EMUI013`) |
 | `event_driven_tick` | Host 전역 | `true` | 열린 EMUI 창이 없으면 컨트롤 틱 0회 (창이 열려 있을 때의 틱 축소는 Phase 3) |
 | `shared_resources` | Host 전역 | `true` | 폰트·9-slice 셰이프·아이콘 아틀라스를 허브에서 1벌만 공유 |
 
 - **빌드 타임**: 모드 빌드 결과물만 바꿉니다. 두 모드 모두 적용됩니다.
 - **창별 런타임 힌트**: 디스크립터에 담겨 Host로 전달되며 **그 모드의 창에만** 적용됩니다. 모드끼리 값이 달라도 충돌하지 않습니다.
 - **Host 전역**: 하나의 Host가 모든 창에 대해 소유하는 동작입니다. `hub-linked` 모드에서는 무시되며(지정 시 `EMUI013` 정보 진단), 전역 EMUI 설정 창에서만 바꿀 수 있습니다. `source-embedded` 모드가 단독 폴백으로 실행될 때만 `EMUI_OPT_EVENT_DRIVEN_TICK` / `EMUI_OPT_SHARED_RESOURCES` 심볼로 내장 런타임에 적용됩니다.
-- `source-embedded` 모드에서는 모든 키가 `EMUI_OPT_*` 심볼로도 정의됩니다(`EMUI_OPT_LAZY_MOUNT`, `EMUI_OPT_UNMOUNT_ON_CLOSE`, `EMUI_OPT_STATIC_CODEGEN`, `EMUI_OPT_BINARY_LAYOUT`, `EMUI_OPT_SHARED_RESOURCES`, `EMUI_OPT_OBJECT_POOL`, `EMUI_OPT_EVENT_DRIVEN_TICK`, `EMUI_OPT_SUB_CANVAS`).
+- `source-embedded` 모드에서는 모든 키가 `EMUI_OPT_*` 심볼로도 정의됩니다(`EMUI_OPT_LAZY_MOUNT`, `EMUI_OPT_UNMOUNT_ON_CLOSE`, `EMUI_OPT_STATIC_CODEGEN`, `EMUI_OPT_BINARY_LAYOUT`, `EMUI_OPT_SHARED_RESOURCES`, `EMUI_OPT_OBJECT_POOL`, `EMUI_OPT_EVENT_DRIVEN_TICK`, `EMUI_OPT_SUB_CANVAS`, `EMUI_OPT_BUNDLED_FONTS`).
+- `source-embedded` 빌드에는 `EMUI_EMBEDDED`도 정의됩니다. O5Kit 파일은 위젯 묶음 단위로 선택됩니다: 슬라이더·입력칸·색 선택(서로 참조), 세그먼트, 색 선택, 카드. 드롭다운 묶음과 버튼·토글은 공용 코드가 참조하므로 항상 포함되며, 꺼진 위젯의 창 구성 분기는 `#if EMUI_USE_*`로 빠집니다.
 
 ---
 

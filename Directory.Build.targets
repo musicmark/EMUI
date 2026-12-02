@@ -1,6 +1,8 @@
 <Project>
   <!-- EmuiEnable=true인 프로젝트: EMUI.Build 피처 해석(MSBuild 태스크) + EMUI.Generator 사용 (저장소 내부 참조 방식) -->
   <Import Project="$(MSBuildThisFileDirectory)src/EMUI.Build/build/EMUI.Build.targets" Condition="'$(EmuiEnable)' == 'true'" />
+  <!-- source-embedded 모드일 때만 동작 (emui.conf mode = "source-embedded") -->
+  <Import Project="$(MSBuildThisFileDirectory)src/EMUI.Source/EMUI.Source.targets" Condition="'$(EmuiEnable)' == 'true'" />
   <ItemGroup Condition="'$(EmuiEnable)' == 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/EMUI.Generator/EMUI.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/EMUI.Build/EMUI.Build.csproj" ReferenceOutputAssembly="false" Private="false" />

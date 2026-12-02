@@ -16,5 +16,10 @@
       <_Parameter1>EmuiRepoRoot</_Parameter1>
       <_Parameter2>$(EmuiRepoRoot)</_Parameter2>
     </AssemblyAttribute>
+    <!-- 게임 Managed 폴더 (Directory.Build.props.user의 GamePath). 없으면 게임 API 검사 테스트는 건너뜁니다. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>EmuiManagedPath</_Parameter1>
+      <_Parameter2>$(ManagedPath)</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>
