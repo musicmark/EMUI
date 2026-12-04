@@ -47,6 +47,8 @@ namespace EMUI.Host {
             public bool Hidden;                       // 최소화 또는 unmount_on_close = false로 닫힘 (마운트 유지)
             public bool HiddenByLauncher;             // 런처를 닫으면서 함께 숨김 → 런처를 열면 복원
             public float SaveDue = -1f;               // auto_persist 저장 예정 시각
+            public string? Author, Version;           // 모드 목록 표시용 (MelonInfo)
+            public bool MetaResolved;
         }
 
         private readonly List<ModEntry> _mods = new List<ModEntry>();
@@ -70,6 +72,9 @@ namespace EMUI.Host {
         private O5Window? _focused;
         private TMPro.TextMeshProUGUI? _profilerText;
         private bool _settingsHiddenByLauncher, _profilerHiddenByLauncher;
+        private readonly HashSet<string> _openSections = new HashSet<string>(StringComparer.Ordinal); // 설정 창에서 펼친 항목
+        private static readonly Vector2 LauncherSize = new Vector2(1200f, 700f);
+        private const float LauncherFooterHeight = 56f;
 
         // 성능 측정
         private bool _perf;
@@ -132,6 +137,7 @@ namespace EMUI.Host {
                 return;
             }
             if (_settings.DeveloperMode) SetDeveloperMode(true);
+            if (_settings.OpenOnStart) SetLauncherVisible(true);
             MelonLogger.Msg($"[EMUI] Host {HostVersion} ready (Bridge contract {EmuiContract.Version}). Toggle: {_toggleCombo}");
         }
 
@@ -517,30 +523,38 @@ namespace EMUI.Host {
 
         // ================================================================== launcher
 
+        /// <summary>
+        /// 모드 목록 창: 위쪽은 검색칸과 모드 목록(스크롤), 아래쪽은 스크롤과 무관한 고정 여백에 설정 버튼.
+        /// 창 정렬·일괄 닫기 같은 기능은 설정 창의 "창 관리" 항목으로 옮겼습니다.
+        /// </summary>
         private void CreateLauncher() {
             var ctx = _ctx!;
             _launcher = _windows!.Create(new O5WindowOptions {
-                Id = "emui.launcher", Title = "EMUI", Size = new Vector2(360f, 440f), MinSize = new Vector2(280f, 240f), Resizable = true, ClipContent = true,
+                Id = "emui.launcher", Title = "EMUI 모드 목록", Size = LauncherSize, MinSize = new Vector2(420f, 260f), Resizable = true, ClipContent = true,
             });
             WindowLayers.Isolate(_launcher);
             _launcher.CloseRequested += _ => SetLauncherVisible(false);
             _launcher.Focused += w => _focused = w;
             _launcher.Rect.gameObject.SetActive(false);
 
-            var (_, content, _) = O5Factory.ScrollView(ctx, _launcher.Content, spacing: 6f);
+            var (viewport, content, _) = O5Factory.ScrollView(ctx, _launcher.Content, spacing: 6f);
+            // 스크롤 영역은 창 아래쪽 여백만큼 위로 줄이고, 그 여백에 설정 버튼을 고정합니다.
+            ((RectTransform)viewport.parent).offsetMin = new Vector2(0f, LauncherFooterHeight);
+            var footer = new GameObject("Footer", typeof(RectTransform));
+            footer.transform.SetParent(_launcher.Content, false);
+            var fr = (RectTransform)footer.transform;
+            fr.anchorMin = new Vector2(0f, 0f); fr.anchorMax = new Vector2(1f, 0f); fr.pivot = new Vector2(0.5f, 0f);
+            fr.sizeDelta = new Vector2(0f, LauncherFooterHeight); fr.anchoredPosition = Vector2.zero;
+            var fh = footer.AddComponent<HorizontalLayoutGroup>();
+            fh.padding = new RectOffset { top = 12 };
+            fh.childAlignment = TextAnchor.MiddleRight;
+            fh.childControlWidth = fh.childControlHeight = true; fh.childForceExpandWidth = false; fh.childForceExpandHeight = true;
+            AddSmallButton(footer.transform, "설정", OpenSettings, 140f);
+
             _launcherControls.Add(O5Factory.Input(ctx, O5Factory.Row(ctx, content), "emui_search", o => {
                 o.Placeholder = "모드 검색"; o.Value = _search;
                 o.OnChanged = s => { _search = s ?? ""; _launcherDirty = true; };
             }));
-            var batch = HRow(content);
-            AddSmallButton(batch, "모두 닫기", () => { foreach (var m in _mods.ToArray()) CloseWindow(m); });
-            AddSmallButton(batch, "계단식", ArrangeCascade);
-            AddSmallButton(batch, "바둑판", ArrangeTile);
-            var batch2 = HRow(content);
-            AddSmallButton(batch2, "모두 최소화", MinimizeAll);
-            AddSmallButton(batch2, "위치 초기화", ResetPositions);
-            AddSmallButton(batch2, "설정", OpenSettings);
-
             var listHolder = new GameObject("list", typeof(RectTransform));
             listHolder.transform.SetParent(content, false);
             var v = listHolder.AddComponent<VerticalLayoutGroup>();
@@ -556,11 +570,11 @@ namespace EMUI.Host {
             return row;
         }
 
-        private EMUI.O5Kit.Control.O5Button AddSmallButton(Transform row, string text, Action onClick, float? width = null) {
+        private EMUI.O5Kit.Control.O5Button AddSmallButton(Transform row, string text, Action onClick, float? width = null, List<O5Object>? owner = null) {
             var b = O5Factory.Button(_ctx!, row, "emui_btn_" + text, o => { o.Text = text; o.OnClick = onClick; });
             var le = b.Rect.GetComponent<LayoutElement>() ?? b.Rect.gameObject.AddComponent<LayoutElement>();
-            if (width is float w) { le.preferredWidth = w; le.flexibleWidth = 0f; } else le.flexibleWidth = 1f;
-            _launcherControls.Add(b);
+            if (width is float w) { le.preferredWidth = w; le.minWidth = w; le.flexibleWidth = 0f; } else le.flexibleWidth = 1f;
+            (owner ?? _launcherControls).Add(b);
             return b;
         }
 
@@ -607,19 +621,48 @@ namespace EMUI.Host {
                 .ThenBy(m => m.D.DisplayName, StringComparer.CurrentCultureIgnoreCase);
             foreach (var entry in visible) {
                 var e = entry;
+                ResolveMeta(e);
                 var row = HRow(_listContent);
+                row.GetComponent<LayoutElement>().preferredHeight = row.GetComponent<LayoutElement>().minHeight = 40f;
                 _launcherRows.Add(row.gameObject);
-                bool pinned = _settings.Pinned.Contains(e.D.ModId);
-                AddSmallButton(row, pinned ? "★" : "☆", () => TogglePin(e.D.ModId), 40f);
-                string badge = !e.Compatible ? $"  (EMUI 업데이트 필요: {e.D.RequiredContract})" : e.Fault != null ? "  ⚠" : e.Window != null && e.Hidden ? "  ○" : e.Window != null ? "  ●" : "";
-                AddSmallButton(row, e.D.DisplayName + badge, () => { if (e.Compatible) ToggleWindow(e); });
+                var label = O5Factory.ControlText(_ctx, row, _ctx.Theme.FontSizeBody);
+                label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                label.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+                string state = !e.Compatible ? $"  (EMUI 업데이트 필요: {e.D.RequiredContract})" : e.Fault != null ? "  ⚠" : e.Window != null && e.Hidden ? "  ○" : e.Window != null ? "  ●" : "";
+                label.text = LauncherText.ModLine(e.D.DisplayName, e.Author, e.Version) + state;
+                if (!e.Compatible) label.color = _ctx.Theme.SoftRed;
+                var le = label.gameObject.GetComponent<LayoutElement>() ?? label.gameObject.AddComponent<LayoutElement>();
+                le.flexibleWidth = 1f; le.minWidth = 0f;
+                if (e.Compatible) AddSmallButton(row, "열기", () => OpenOrFocus(e), 120f);
             }
         }
 
-        private void TogglePin(string modId) {
-            if (!_settings.Pinned.Remove(modId)) _settings.Pinned.Add(modId);
-            SaveSettings();
-            _launcherDirty = true;
+        /// <summary>열기: 닫혀 있으면 열고, 숨겨져 있으면 다시 표시하고, 이미 보이면 맨 앞으로 가져옵니다.</summary>
+        private void OpenOrFocus(ModEntry e) {
+            if (e.Window == null) { OpenWindow(e); return; }
+            if (e.Hidden) { ShowHidden(e); return; }
+            e.Window.BringToFront(); _focused = e.Window; _stackDirty = true;
+        }
+
+        /// <summary>모드의 MelonInfo(제작자·버전)를 찾습니다. 창 제공자가 있는 어셈블리의 Melon을 씁니다.</summary>
+        private static void ResolveMeta(ModEntry e) {
+            if (e.MetaResolved) return;
+            try {
+                var asm = e.Generated?.GetType().Assembly ?? e.Provider.GetType().Assembly;
+                if (asm.IsDynamic) {
+                    // source-embedded 모드: Reflection.Emit 어댑터가 모드 안의 창 객체를 _w 필드에 들고 있습니다.
+                    var w = e.Provider.GetType().GetField("_w", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(e.Provider);
+                    if (w != null) asm = w.GetType().Assembly;
+                }
+                var melon = MelonBase.RegisteredMelons.FirstOrDefault(m => m.MelonAssembly?.Assembly == asm);
+                if (melon == null) return; // 아직 등록 전이면 다음 목록 갱신 때 다시 찾습니다.
+                e.Author = melon.Info.Author;
+                e.Version = melon.Info.Version;
+                e.MetaResolved = true;
+            } catch (Exception ex) {
+                e.MetaResolved = true;
+                MelonLogger.Warning($"[EMUI] '{e.D.ModId}' 제작자·버전 정보를 찾지 못했습니다: {ex.Message}");
+            }
         }
 
         /// <summary>모두 최소화: 열린 모드 창을 마운트한 채 숨깁니다. 다시 열면 같은 상태로 복원됩니다.</summary>
@@ -658,19 +701,25 @@ namespace EMUI.Host {
 
         // ================================================================== settings
 
+        /// <summary>
+        /// 설정 창: 항목별로 접을 수 있는 카드(화면 · 언어 · 단축키 · 창 관리 · 성능/개발자)로 묶습니다.
+        /// 펼친 항목은 창을 다시 만들어도(테마 변경 등) 그대로 유지합니다.
+        /// </summary>
         private void OpenSettings() {
-            if (_settingsWin != null && !_settingsWin.IsDisposed) { _settingsWin.BringToFront(); _stackDirty = true; return; }
+            if (_settingsWin != null && !_settingsWin.IsDisposed) { _settingsWin.BringToFront(); _focused = _settingsWin; _stackDirty = true; return; }
             var ctx = _ctx!;
-            _settingsWin = CreateWindow("emui.settings", "EMUI 설정", new Vector2(420f, 460f), new Vector2(320f, 300f), true);
+            _settingsWin = CreateWindow("emui.settings", "EMUI 설정", new Vector2(560f, 600f), new Vector2(360f, 300f), true);
             _settingsWin.CloseRequested += _ => CloseSettings();
-            var (_, c, _) = O5Factory.ScrollView(ctx, _settingsWin.Content, spacing: 6f);
+            var (_, c, _) = O5Factory.ScrollView(ctx, _settingsWin.Content, spacing: 8f);
+            var sections = new List<(string key, RectTransform card)>();
 
-            _settingsControls.Add(O5Factory.Slider(ctx, O5Factory.Row(ctx, c), "emui_scale", o => {
+            var view = Section(c, "view", "화면", sections);
+            _settingsControls.Add(O5Factory.Slider(ctx, O5Factory.Row(ctx, view), "emui_scale", o => {
                 o.Label = "UI 배율"; o.Min = HostSettings.MinScale; o.Max = HostSettings.MaxScale; o.Value = _settings.UiScale; o.DefaultValue = 1.0; o.Format = "F2"; o.DragStep = 0.05;
                 o.OnComplete = v => { _settings.UiScale = (float)v; _windows!.Canvas.ApplyScale(_settings.UiScale); SaveSettings(); };
             }));
-            // Segmented는 자체 LayoutElement로 크기를 정하므로 레이아웃 그룹(c)에 직접 넣습니다 (Row 안에 넣으면 기본 정사각형 크기로 찌그러짐).
-            _settingsControls.Add(O5Factory.Segmented<string>(ctx, c, "emui_theme", o => {
+            // Segmented는 자체 LayoutElement로 크기를 정하므로 레이아웃 그룹에 직접 넣습니다 (Row 안에 넣으면 기본 정사각형 크기로 찌그러짐).
+            _settingsControls.Add(O5Factory.Segmented<string>(ctx, view, "emui_theme", o => {
                 o.Values = HostSettings.Themes; o.Value = _settings.Theme; o.DefaultValue = "dark";
                 o.Display = Themes.Display;
                 o.OnChanged = t => {
@@ -679,35 +728,80 @@ namespace EMUI.Host {
                     MelonCoroutines.Start(RethemeNextFrame());
                 };
             }));
+
+            var lang = Section(c, "lang", "언어", sections);
             var langs = new List<string> { "auto" };
             foreach (var m in _mods) if (m.ParsedDoc != null) foreach (var l in m.ParsedDoc.Languages) if (!langs.Contains(l)) langs.Add(l);
             foreach (var l in new[] { "en", "ko" }) if (!langs.Contains(l)) langs.Add(l);
             if (!langs.Contains(_settings.Language)) langs.Add(_settings.Language);
-            _settingsControls.Add(O5Factory.DropDown<string>(ctx, O5Factory.Row(ctx, c), "emui_lang", o => {
+            _settingsControls.Add(O5Factory.DropDown<string>(ctx, O5Factory.Row(ctx, lang), "emui_lang", o => {
                 o.Values = langs; o.Value = _settings.Language; o.DefaultValue = "auto";
                 o.Display = l => l == "auto" ? "언어: 자동" : "언어: " + l;
                 o.OnChanged = l => { _settings.Language = l; SaveSettings(); ReopenDocWindows(); };
             }));
-            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, c), "emui_follow_lang", o => {
+            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, lang), "emui_follow_lang", o => {
                 o.Text = $"자동일 때 ADOFAI 언어 따르기 (현재 게임 언어: {_gameLangTag ?? "알 수 없음"})"; o.Value = _settings.FollowGameLanguage; o.DefaultValue = true;
                 o.OnChanged = v => { _settings.FollowGameLanguage = v; SaveSettings(); ReopenDocWindows(); };
             }));
-            _settingsControls.Add(O5Factory.Input(ctx, O5Factory.Row(ctx, c), "emui_hotkey", o => {
-                o.Value = _settings.ToggleKey; o.Placeholder = "런처 단축키 (기본: Ctrl+G)";
+
+            var keys = Section(c, "hotkeys", "단축키", sections);
+            var launcherKey = HRow(keys);
+            var lkLabel = O5Factory.ControlText(ctx, launcherKey, ctx.Theme.FontSizeBody * 0.9f);
+            lkLabel.text = "모드 목록 열기/닫기";
+            (lkLabel.gameObject.GetComponent<LayoutElement>() ?? lkLabel.gameObject.AddComponent<LayoutElement>()).flexibleWidth = 1f;
+            var lkInput = O5Factory.Input(ctx, launcherKey, "emui_hotkey", o => {
+                o.Value = _settings.ToggleKey; o.Placeholder = "기본: Ctrl+G";
                 o.OnEndEdit = s => {
                     if (KeyCombo.TryParse(s ?? "", out var kc) && Enum.TryParse(kc.Key, true, out KeyCode _)) { _settings.ToggleKey = kc.ToString(); ApplyToggleKey(); SaveSettings(); _hotkeys?.MarkDirty(); }
                     else MelonLogger.Warning($"[EMUI] 단축키 '{s}'를 해석할 수 없습니다. 예: Ctrl+G, Ctrl+Shift+K");
                 };
+            });
+            var lkle = lkInput.Rect.GetComponent<LayoutElement>() ?? lkInput.Rect.gameObject.AddComponent<LayoutElement>();
+            lkle.preferredWidth = 150f; lkle.flexibleWidth = 0f;
+            _settingsControls.Add(lkInput);
+            BuildHotkeySection(keys);
+
+            var win = Section(c, "windows", "창 관리", sections);
+            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, win), "emui_open_on_start", o => {
+                o.Text = "게임 시작 시 모드 목록 열기"; o.Value = _settings.OpenOnStart; o.DefaultValue = true;
+                o.OnChanged = v => { _settings.OpenOnStart = v; SaveSettings(); };
             }));
-            BuildHotkeySection(c);
-            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, c), "emui_tick", o => {
+            var b1 = HRow(win);
+            AddSmallButton(b1, "모두 닫기", () => { foreach (var m in _mods.ToArray()) CloseWindow(m); }, null, _settingsControls);
+            AddSmallButton(b1, "모두 최소화", MinimizeAll, null, _settingsControls);
+            var b2 = HRow(win);
+            AddSmallButton(b2, "계단식", ArrangeCascade, null, _settingsControls);
+            AddSmallButton(b2, "바둑판", ArrangeTile, null, _settingsControls);
+            AddSmallButton(b2, "위치 초기화", ResetPositions, null, _settingsControls);
+
+            var perf = Section(c, "perf", "성능 · 개발자", sections);
+            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, perf), "emui_tick", o => {
                 o.Text = "유휴 시 틱 생략 (열린 창이 없을 때)"; o.Value = _settings.EventDrivenTick; o.DefaultValue = true;
                 o.OnChanged = v => { _settings.EventDrivenTick = v; SaveSettings(); };
             }));
-            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, c), "emui_dev", o => {
+            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, perf), "emui_dev", o => {
                 o.Text = "개발자 모드 (프로파일러 · 핫리로드)"; o.Value = _settings.DeveloperMode; o.DefaultValue = false;
                 o.OnChanged = SetDeveloperMode;
             }));
+
+            // 내용을 다 채운 뒤에 접어야 다시 펼 때 높이가 맞습니다 (O5Kit 카드는 접을 때 현재 높이를 기억).
+            foreach (var (key, card) in sections) {
+                var trigger = card.Find("Header/TitleTrigger")?.GetComponent<EMUI.O5Kit.Behaviour.OventHandler>();
+                if (trigger == null) continue;
+                if (!_openSections.Contains(key)) trigger.OnClick?.Invoke(UnityEngine.EventSystems.PointerEventData.InputButton.Left);
+                var k = key;
+                trigger.OnClick += btn => {
+                    if (btn != UnityEngine.EventSystems.PointerEventData.InputButton.Left) return;
+                    if (!_openSections.Remove(k)) _openSections.Add(k);
+                };
+            }
+        }
+
+        /// <summary>설정 항목 하나: 제목을 누르면 펼치고 접는 카드. 내용 영역을 돌려줍니다.</summary>
+        private RectTransform Section(Transform parent, string key, string title, List<(string, RectTransform)> sections) {
+            var (card, content) = O5Factory.Card(_ctx!, parent, title, true, null, null, showDeleteButton: false, showActiveToggle: false);
+            sections.Add((key, card));
+            return content;
         }
 
         /// <summary>

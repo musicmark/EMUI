@@ -26,6 +26,8 @@ namespace EMUI.Host.Logic {
         public Dictionary<string, string> HotkeyOverrides { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
         /// <summary>ADOFAI 언어를 따를지 ("auto"일 때). false면 문서 default_lang.</summary>
         public bool FollowGameLanguage { get; set; } = true;
+        /// <summary>게임을 시작하면 모드 목록 창을 엽니다.</summary>
+        public bool OpenOnStart { get; set; } = true;
 
         public string ToJson() {
             var sb = new StringBuilder("{\n");
@@ -36,6 +38,7 @@ namespace EMUI.Host.Logic {
             sb.Append("  \"developer_mode\": ").Append(DeveloperMode ? "true" : "false").Append(",\n");
             sb.Append("  \"event_driven_tick\": ").Append(EventDrivenTick ? "true" : "false").Append(",\n");
             sb.Append("  \"follow_game_language\": ").Append(FollowGameLanguage ? "true" : "false").Append(",\n");
+            sb.Append("  \"open_on_start\": ").Append(OpenOnStart ? "true" : "false").Append(",\n");
             sb.Append("  \"pinned\": [").Append(string.Join(", ", Pinned.Select(Q))).Append("],\n");
             sb.Append("  \"hotkeys\": {").Append(string.Join(", ", HotkeyOverrides.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => Q(k.Key) + ": " + Q(k.Value)))).Append("}\n}\n");
             return sb.ToString();
@@ -52,6 +55,7 @@ namespace EMUI.Host.Logic {
             if (d.TryGetValue("developer_mode", out var dm) && dm is bool dmb) s.DeveloperMode = dmb;
             if (d.TryGetValue("event_driven_tick", out var et) && et is bool etb) s.EventDrivenTick = etb;
             if (d.TryGetValue("follow_game_language", out var fg) && fg is bool fgb) s.FollowGameLanguage = fgb;
+            if (d.TryGetValue("open_on_start", out var os) && os is bool osb) s.OpenOnStart = osb;
             if (d.TryGetValue("hotkeys", out var hk) && hk is Dictionary<string, object?> hd)
                 foreach (var kv in hd) if (kv.Value is string hv && (hv.Length == 0 || KeyCombo.TryParse(hv, out _))) s.HotkeyOverrides[kv.Key] = hv;
             if (d.TryGetValue("pinned", out var pn) && pn is List<object?> list) foreach (var p in list) if (p is string ps) s.Pinned.Add(ps);

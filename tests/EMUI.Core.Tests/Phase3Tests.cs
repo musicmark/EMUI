@@ -181,3 +181,26 @@ public class AnchoredPlacementTests {
         Assert.True(r.Right <= W / 2 + 0.01f && r.Bottom >= -H / 2 - 0.01f);
     }
 }
+
+public class LauncherTextTests {
+    [Fact]
+    public void Mod_line_shows_name_author_version() =>
+        Assert.Equal("Speed Mod (by musicmark | v1.2.0)", LauncherText.ModLine("Speed Mod", "musicmark", "1.2.0"));
+
+    [Fact]
+    public void Long_name_and_author_are_cut_with_dots() {
+        var line = LauncherText.ModLine(new string('N', 40), new string('A', 30), "v2.0");
+        Assert.Equal(new string('N', LauncherText.MaxName) + "... (by " + new string('A', LauncherText.MaxAuthor) + "... | v2.0)", line);
+    }
+
+    [Fact]
+    public void Missing_meta_has_placeholders() =>
+        Assert.Equal("X (by 알 수 없음 | v?)", LauncherText.ModLine("X", null, " "));
+
+    [Fact]
+    public void Open_on_start_round_trips() {
+        Assert.True(new HostSettings().OpenOnStart);
+        var s = new HostSettings { OpenOnStart = false };
+        Assert.False(HostSettings.FromJson(s.ToJson()).OpenOnStart);
+    }
+}
