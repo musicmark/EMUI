@@ -6,7 +6,7 @@
 
 1. **다중 모드 설정 창 통합 및 충돌 제거**: EMUI를 사용하는 모든 모드의 설정 진입점을 중앙 런처 바(트레이)에 모으고, 각 모드 설정을 공유 `WindowManager` 위의 독립 플로팅 창으로 열어 **성능·입력·z-order 충돌 없이** 동시에 사용할 수 있게 합니다.
 2. **성능 & 메모리 절약 (LVGL 모델)**: 모든 위젯과 서브시스템은 기본 비활성화(`false`) 상태이며, `emui.conf` 프리셋/개별 제어, 정적 코드젠(Source Generator), 창별 중첩 Canvas 격리, 이벤트 드리븐 더티 틱, 지연 마운트/언마운트를 통해 용량과 메모리를 절약합니다.
-3. **제작 편의성 (`EMUI Studio` & ID 직접 매칭)**: **Svelte + Tauri + NSIS** 기반의 비주얼 UI 제작기(포맷 처리는 C# `EMUI.Format` 단일 구현을 사이드카로 사용)로 TOML 서브셋 기반 자체 포맷(`.emui`)을 구성하고, C# 코드에서 `[EmuiBind("id")]` / `[EmuiAction("id")]`로 컴파일 타임 검증된 ID 직접 매칭을 제공합니다.
+3. **제작 편의성 (`EMUI Studio` & ID 직접 매칭)**: **Svelte + Tauri + NSIS** 기반의 비주얼 UI 제작기(포맷 처리는 C# `EMUI.Format` 단일 구현을 사이드카로 사용)로 TOML 서브셋 기반 자체 포맷(`.emui`)을 구성하고, C# 코드에서 `[EmuiBind("id")]` / `[EmuiAction("id")]`로 컴파일 타임 검증된 ID 직접 매칭을 제공합니다. Studio는 별도 저장소 [`musicmark/EMUI-Studio`](https://github.com/musicmark/EMUI-Studio)에서 개발합니다.
 
 ---
 

@@ -131,6 +131,8 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 ## Phase 4 — *(확장)* `EMUI Studio` (`Svelte + Tauri + NSIS` + `emui-cli`)
 
 > **목표**: 모드 개발자가 드래그&드롭으로 `.emui`와 `emui.conf`를 시각적으로 구성하고 ADOFAI에서 실시간 프리뷰할 수 있는 데스크톱 도구를 완성합니다. 포맷 로직은 C# `EMUI.Format` 단일 구현을 재사용합니다.
+>
+> **저장소**: [`musicmark/EMUI-Studio`](https://github.com/musicmark/EMUI-Studio)로 분리 (2026-12-05). 아래 경로(`studio/src` → `src`, `studio/src-tauri` → `src-tauri`, `tools/emui-cli` → `cli/emui-cli`)는 그 저장소 기준이며, 진행 상황도 그쪽에서 관리합니다.
 
 ### 주요 작업
 - [ ] `emui-cli` (C#, NativeAOT): `lint`, `compile`, `resolve-config`, `format`, `snippet` 명령 (JSON 입출력)

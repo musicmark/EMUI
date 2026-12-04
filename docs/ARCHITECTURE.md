@@ -23,7 +23,7 @@
 | **개발자 모드 한정 기능** | 전역 설정의 **개발자 모드(Developer Mode)** 토글 ON 시에만 **내장 경량 UI 프로파일러** 및 **인게임 핫리로드 수신기** 활성화 (OFF 시 오버헤드 0) |
 | **명시적 제외 범위** | ① 클릭 투과 인게임 HUD/오버레이 모드 (기존 오버레이 모드와 역할 중복) ② 최상위 공용 `PopupLayer` 포커스 스택 ③ 규정 안내용 강제 UI 배너. 단, 7BG 규정이 요구하는 **로그 modded 표기**는 Host가 수행 (`RUNTIME_AND_COMPLIANCE.md` §5) |
 | **레벨 플레이 중 동작** | 런처와 EMUI 창은 레벨 플레이 중에도 그대로 동작함(의도된 동작). EMUI는 게임 입력을 주입하지 않음. Harmony 패치는 **EMUI 입력칸에 포커스가 있는 동안 게임 키 입력을 막는 용도 하나만** 씀 (§5.1, 2026-12-02 결정) |
-| **저장소 구성** | **단일 모노레포** (`C# EMUI Lib + MSBuild Task + Roslyn Generator + Svelte/Tauri Studio`). `repo/` 참고 저장소는 저장소·릴리스에서 제외 |
+| **저장소 구성** | EMUI 저장소 (`C# EMUI Lib + MSBuild Task + Roslyn Generator`) + 별도 Studio 저장소 [`musicmark/EMUI-Studio`](https://github.com/musicmark/EMUI-Studio) (Svelte/Tauri + `emui-cli`, EMUI를 git submodule로 참조). `repo/` 참고 저장소는 저장소·릴리스에서 제외 |
 
 ---
 
@@ -198,11 +198,13 @@ public partial class SpeedModSettings
 
 ## 6. EMUI Studio (`Svelte + Tauri + NSIS` + `emui-cli` 사이드카)
 
+> 별도 저장소: [`musicmark/EMUI-Studio`](https://github.com/musicmark/EMUI-Studio). `emui-cli`(`cli/emui-cli`)는 EMUI를 서브모듈(`external/EMUI`)로 받아 `EMUI.Format`을 참조합니다. 아래 경로는 그 저장소 기준입니다.
+
 - **포맷 코어 = C# 단일 구현**
   - `.emui` / `emui.conf` 파서, 호환성 린터, 시맨틱 테마 토큰 검증기, `.emuib` 컴파일러는 C# `EMUI.Format` 하나만 존재합니다.
   - Studio는 이를 NativeAOT로 빌드한 **`emui-cli` 사이드카**(`lint`, `compile`, `resolve-config`, `format`, `snippet` 명령, JSON 입출력)로 호출합니다. 따라서 C#↔Rust 동작 일치 검증(파리티) 부담이 없습니다.
-- **Tauri 백엔드 (`studio/src-tauri`, Rust)**: 사이드카 실행, 로컬 프로젝트 파일 읽기/쓰기, 파일 감시/IPC 기반 **인게임 핫리로드 브리지** (ADOFAI 측 `Developer Mode` ON 시 반영, §4.1 핫리로드 범위 적용). 포맷 로직은 갖지 않습니다.
-- **Svelte Frontend (`studio/src`)**
+- **Tauri 백엔드 (`src-tauri`, Rust)**: 사이드카 실행, 로컬 프로젝트 파일 읽기/쓰기, 파일 감시/IPC 기반 **인게임 핫리로드 브리지** (ADOFAI 측 `Developer Mode` ON 시 반영, §4.1 핫리로드 범위 적용). 포맷 로직은 갖지 않습니다.
+- **Svelte Frontend (`src`)**
   - 위젯 팔레트(`emui.conf` 활성 상태 연동), WYSIWYG 레이아웃 캔버스(해상도/스케일/테마 프리뷰), 속성·ID·`enable_if` 비주얼 인스펙터, `@color.*` 테마 토큰 선택기, i18n 테이블 편집기, `emui.conf` 프리셋/최적화 비주얼 매니저.
   - C# `[EmuiBind]` / `[EmuiAction]` 보일러플레이트 스니펫 표시(`emui-cli snippet`).
 - **배포 패키징**: Tauri + **NSIS** Windows 인스톨러 (`emui-cli` 포함, `.emui` 파일 확장자 연결).
@@ -235,9 +237,6 @@ EMUI/
 ├── samples/
 │   ├── SampleMod.HubLinked/         # 표준 허브 연동 샘플 모드
 │   └── SampleMod.Embedded/          # 순수 LVGL 소스 내장형 샘플 모드
-├── studio/                          # EMUI Studio (Svelte + Tauri + NSIS)
-│   ├── src/                         # Svelte 프론트엔드
-│   └── src-tauri/                   # Tauri 백엔드(사이드카 실행·파일 감시·핫리로드 브리지), NSIS 설정
 └── repo/                            # 로컬 참고 전용 (O5Kit, EditorTabLib) — .gitignore로 저장소·릴리스에서 제외
 ```
 
