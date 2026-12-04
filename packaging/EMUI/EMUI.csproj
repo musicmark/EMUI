@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    NuGet 패키지 "EMUI": 저장소 밖 모드 프로젝트가 PackageReference 하나로 hub-linked / source-embedded 모드를 모두 쓰게 합니다.
+      build/EMUI.props·targets   경로 설정 + EMUI.Build 피처 해석 + source-embedded 단계 + (hub-linked만) Bridge 참조
+      tasks/                     EMUI.Build MSBuild 태스크 (netstandard2.0)
+      analyzers/dotnet/cs/       EMUI.Generator (Roslyn 소스 생성기)
+      tools/                     VendorO5Kit·IconFontGen (미리 빌드, dotnet으로 실행)
+      src/                       source-embedded가 모드 DLL에 함께 컴파일하는 EMUI 소스
+      o5kit/                     O5Kit 원본 소스·에셋 (LGPL-3.0, o5kit/LICENCE.md)
+      bridge/                    EMUI.Bridge.1.dll (hub-linked 컴파일 참조, 게임에는 Host가 배포)
+    만들기: dotnet pack packaging/EMUI -c Release -o artifacts
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>EMUI</PackageId>
+    <Description>EMUI: ADOFAI MelonLoader용 선언형(.emui) UI 라이브러리. hub-linked(EMUI Host 공유) 또는 source-embedded(모드 DLL에 포함) 모드.</Description>
+    <PackageTags>adofai;melonloader;unity;ui;emui</PackageTags>
+    <RepositoryUrl>https://github.com/musicmark/EMUI</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <_Root>$(MSBuildThisFileDirectory)../../</_Root>
+    <_O5>$(_Root)external/O5Kit/</_O5>
+  </PropertyGroup>
+
+  <!-- 패키지에 넣을 산출물을 먼저 빌드 (참조는 하지 않음) -->
+  <ItemGroup>
+    <ProjectReference Include="$(_Root)src/EMUI.Build/EMUI.Build.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="$(_Root)src/EMUI.Generator/EMUI.Generator.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="$(_Root)src/EMUI.Bridge/EMUI.Bridge.csproj" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="$(_Root)tools/VendorO5Kit/VendorO5Kit.csproj" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="$(_Root)tools/IconFontGen/IconFontGen.csproj" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="build/EMUI.props;build/EMUI.targets" Pack="true" PackagePath="build/" />
+    <None Include="$(_Root)src/EMUI.Build/build/EMUI.Build.targets" Pack="true" PackagePath="buildCore/" />
+    <None Include="$(_Root)README.md" Pack="true" PackagePath="" />
+    <None Include="$(_Root)LICENSE*;$(_Root)COPYING*" Pack="true" PackagePath="" />
+
+    <None Include="$(_Root)src/EMUI.Build/bin/$(Configuration)/EMUI.Build.dll" Pack="true" PackagePath="tasks/netstandard2.0/" />
+    <None Include="$(_Root)src/EMUI.Generator/bin/$(Configuration)/EMUI.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    <None Include="$(_Root)src/EMUI.Bridge/bin/$(Configuration)/EMUI.Bridge.1.dll" Pack="true" PackagePath="bridge/" />
+    <None Include="$(_Root)tools/VendorO5Kit/bin/$(Configuration)/VendorO5Kit.dll;$(_Root)tools/VendorO5Kit/bin/$(Configuration)/VendorO5Kit.runtimeconfig.json" Pack="true" PackagePath="tools/VendorO5Kit/" />
+    <None Include="$(_Root)tools/IconFontGen/bin/$(Configuration)/IconFontGen.dll;$(_Root)tools/IconFontGen/bin/$(Configuration)/IconFontGen.runtimeconfig.json" Pack="true" PackagePath="tools/IconFontGen/" />
+
+    <!-- source-embedded 소스 (EMUI.Source.targets가 읽는 배치 그대로) -->
+    <None Include="$(_Root)src/EMUI.Source/EMUI.Source.targets" Pack="true" PackagePath="src/EMUI.Source/" />
+    <None Include="$(_Root)src/EMUI.Source/Runtime/**/*.cs" Pack="true" PackagePath="src/EMUI.Source/Runtime/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="$(_Root)src/EMUI.Format/**/*.cs" Exclude="$(_Root)src/EMUI.Format/obj/**;$(_Root)src/EMUI.Format/bin/**" Pack="true" PackagePath="src/EMUI.Format/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="$(_Root)src/EMUI.Core/EmuiRawInput.cs" Pack="true" PackagePath="src/EMUI.Core/" />
+    <None Include="$(_Root)src/EMUI.Host/Runtime/DocWindow.cs" Pack="true" PackagePath="src/EMUI.Host/Runtime/" />
+    <None Include="$(_Root)src/EMUI.Host/Logic/DocLogic.cs;$(_Root)src/EMUI.Host/Logic/PersistLogic.cs;$(_Root)src/EMUI.Host/Logic/ValueLogic.cs;$(_Root)src/EMUI.Host/Logic/HostSettings.cs" Pack="true" PackagePath="src/EMUI.Host/Logic/" />
+    <None Include="$(_Root)src/EMUI.Bridge/Attributes.cs;$(_Root)src/EMUI.Bridge/IEmuiGeneratedWindow.cs;$(_Root)src/EMUI.Bridge/EmuiModDescriptor.cs;$(_Root)src/EMUI.Bridge/EmuiContract.cs" Pack="true" PackagePath="src/EMUI.Bridge/" />
+
+    <!-- O5Kit 원본 (LGPL-3.0): 소스·에셋 + 라이선스 -->
+    <None Include="$(_O5)src/O5Kit/**/*" Exclude="$(_O5)src/O5Kit/obj/**;$(_O5)src/O5Kit/bin/**;$(_O5)src/O5Kit/**/*.csproj" Pack="true" PackagePath="o5kit/O5Kit/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="$(_O5)LICENCE.md" Pack="true" PackagePath="o5kit/" />
+  </ItemGroup>
+</Project>

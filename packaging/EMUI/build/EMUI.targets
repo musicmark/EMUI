@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    NuGet 패키지 EMUI의 진입점.
+      - EMUI.Build: emui.conf + .emui로 피처 확정 (모든 모드)
+      - EMUI.Source: [emui] mode = "source-embedded"면 EMUI·O5Kit 소스를 모드 DLL에 함께 컴파일
+      - hub-linked(기본)면 EMUI.Bridge.1.dll을 컴파일 전용으로 참조 (게임에는 EMUI Host가 설치합니다)
+    EmuiReferenceBridge=false로 Bridge 자동 참조를 끌 수 있습니다.
+  -->
+  <Import Project="$(_EmuiPkgRoot)buildCore/EMUI.Build.targets" />
+  <Import Project="$(_EmuiPkgRoot)src/EMUI.Source/EMUI.Source.targets" />
+
+  <Target Name="_EmuiAddBridgeReference" BeforeTargets="ResolveAssemblyReferences" DependsOnTargets="EmuiResolveFeatures" Condition="'$(EmuiReferenceBridge)' != 'false'">
+    <ItemGroup Condition="'$(EmuiMode)' != 'source-embedded'">
+      <Reference Include="EMUI.Bridge.1">
+        <HintPath>$(_EmuiPkgRoot)bridge/EMUI.Bridge.1.dll</HintPath>
+        <Private>false</Private>
+      </Reference>
+    </ItemGroup>
+  </Target>
+</Project>

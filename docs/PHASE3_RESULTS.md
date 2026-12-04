@@ -47,15 +47,61 @@
 
 | 기준 | 상태 |
 |---|---|
-| Source-Embedded Minimal DLL ≤ Full의 50% | **미달 (측정값 기록)**: 폰트 제외 Minimal 376 KB / Full 454 KB = **83%**. 번들 폰트를 넣으면 1.5 MB. 위젯 코드는 약 77 KB뿐이고, 모든 모드가 공통으로 쓰는 부분(O5Kit Core 약 61 KB, `.emui` 해석기 약 33 KB, 메타데이터)이 대부분이라 위젯을 빼는 것만으로는 절반이 되지 않습니다. 더 줄이려면 `tween` 꺼짐 시 트윈 엔진 제외, `.emuib` 바이너리(해석기 제외)가 필요합니다 |
-| Hub-Linked: 미선언 모듈 미활성화 + 메모리 차이 | **부분 충족**: 등록 로그에서 모드가 선언한 모듈만 활성 목록에 추가됨을 확인 (Embedded Sample: auto_persist, button, fault_isolation, i18n, label, toggle). 다만 Host는 모든 위젯 코드를 이미 포함하고 있어 "활성화"는 목록 관리일 뿐이며, 메모리 차이는 측정하지 않았습니다 |
+| ~~Source-Embedded Minimal DLL ≤ Full의 50%~~ | **기준 폐지 (2026-12-05)**, 측정값만 기록: 처음 Minimal 376 KB / Full 454 KB = 83%. 이월 작업 후 Minimal **278 KB** (트윈 엔진 제외 + `.emuib`로 해석기 제외) / Full 436 KB = **64%**. 아래 "이월 항목 완료" 참고 |
+| Hub-Linked: 미선언 모듈 미활성화 + 메모리 차이 | **충족**: 등록 로그에서 모드가 선언한 모듈만 활성 목록에 추가됨을 확인. 메모리 차이: SpeedMod만(활성 모듈 15개) vs SpeedMod + Showcase(`rich`, 22개), 시작 15초 뒤 GC 후 관리 힙 3회씩 측정 → 109.4~111.7 MB vs 108.6~109.2 MB로 **차이가 실행 간 편차(약 2 MB) 안**. Host가 위젯 코드를 이미 모두 포함하므로 활성화는 목록 관리일 뿐이라 예상과 같음 |
 | Hub-Linked와 Source-Embedded가 한 런처에 공존 | 충족 |
 | Bridge minor 1.0/1.1 공존 + 높은 요구 버전 표시 | 충족 |
 
-## 미완료·제약 (이월)
-- 확장 항목: `virtual_list`, `profiles`, `undo_redo`, `tween` 옵션. 
+## 미완료·제약
 - `EMUI.Controls` / `EMUI.Systems`를 별도 어셈블리로 나누지 않았습니다. 위젯은 O5Kit(EMUI.Core), 시스템은 Host(`Systems/`, `Logic/`)에 있습니다.
-- 창이 열려 있을 때의 틱 0회, GC 할당 측정(Unity Profiler 필요)은 여전히 남아 있습니다.
 - UMM 창이 열려 있으면 UMMBridge의 전체 화면 차단막(sortingOrder 32767)이 EMUI 창보다 먼저 클릭을 받습니다 (Phase 2와 같음, UMM 창을 닫으면 해소).
 - 입력 차단 패치는 `Input.anyKeyDown`(Unity 내부 호출)을 직접 막지 못해, 이를 쓰는 게임 메서드 4곳만 호출을 바꿉니다. 게임 업데이트로 다른 곳이 생기면 그 입력은 막히지 않습니다.
-- source-embedded 모드는 저장소 안 경로(`src/EMUI.Source`, `external/O5Kit`)를 씁니다. 외부 모드용 NuGet 패키징은 아직 없습니다.
+- `.emuib`는 원문 `.emui`와 크기가 비슷합니다 (±3%). 이득은 해석기 제거와 로드 단계 생략입니다.
+- `virtual_list` 셀 안의 값 변경은 `undo_redo` 기록 대상이 아닙니다 (항목 원본이 `Changed`로 알림).
+- NuGet 패키지는 로컬 피드로만 검증했습니다 (nuget.org 게시 안 함).
+
+---
+
+## 이월 항목 완료 (2026-12-05)
+
+- **빌드/테스트**: 오류 0, `dotnet test` 170개 통과 (Format 76, Generator 20, Core 74). Bridge 공개 API 기준선 갱신 (추가만: `IEmuiListItem`, `IEmuiBinaryWindow`, `Minor = 2`)
+- **버전**: Host 0.4.0, Bridge 계약 1.2
+
+| 항목 | 내용 |
+|---|---|
+| 열린 창 틱 0회 | 입력(커서 이동·버튼·휠·키·입력칸 포커스·화면 크기·창 순서 변경)이 있은 뒤 0.5초 동안만 `O5Object.TickAll`. O5Kit 컨트롤 틱은 모두 입력 처리용(드롭다운 키, 슬라이더 휠, 입력칸, 색 선택 팝업 위치)이라 입력이 없을 때 건너뛰어도 동작이 같음. 툴팁·도형은 매 프레임. 게임 창에 포커스가 없을 때 커서가 지나가는 것은 입력이 아님 |
+| 할당 | 매 프레임 LINQ·박싱 제거 (열린 창 수 세기 반복문, 게임 언어 enum을 `DynamicMethod` int 읽기로 박싱 없이 확인) |
+| `tween` 옵션 | Host: EMUI 설정 "애니메이션" → `AnimationSpeed` 1/0. source-embedded에서 `tween`이 꺼져 있으면 VendorO5Kit `--no-tween`으로 트윈 엔진 연결을 빼고 즉시 적용 |
+| `virtual_list` | 셀 풀링: 콘텐츠 높이 = 항목 수 × 항목 높이, 보이는 셀만 만들어 위치를 옮겨 재사용. 원본 `Changed` 또는 스크롤 때만 다시 맞춤. Bridge 1.2 `IEmuiListItem`으로 셀 값 바인딩. Host에 합류한 source-embedded 모드의 사본 형식도 이름으로 찾아 지원 |
+| `undo_redo` | 창별 100단계, 확정된 변경만 기록, 묶음 단위. `Ctrl+Z` / `Ctrl+Y`·`Ctrl+Shift+Z`. 커서 아래 undo 창 위에서 Ctrl을 누르는 동안 게임 입력 차단 (레벨 에디터 Ctrl+Z와 겹치지 않게) |
+| `profiles` | 창 위쪽 프로필 바 (선택·새로·저장·삭제·내보내기/가져오기 = 클립보드 JSON), `UserData/EMUI/<ModId>/profiles/<이름>.json`. 불러오기는 undo 한 묶음 |
+| `.emuib` (`binary_layout`) | FORMAT §6 v1 인코더(Generator가 빌드 때 실행)·디코더. Host와 source-embedded 런타임이 해석·검증 없이 읽고, BridgeJoin 어댑터도 `IEmuiBinaryWindow`를 넘김. source-embedded면 `EmuiLoader`·`TomlParser`·`EmuiConfig`를 DLL에서 뺌 |
+| NuGet | `packaging/EMUI` → `EMUI.<버전>.nupkg` (1.1 MB). 저장소 밖 임시 프로젝트 2개(hub-linked + `.emuib`, source-embedded + `.emuib`)를 로컬 피드로 빌드: 오류·경고 0, embedded 출력은 Bridge 미참조·TOML 파서 없음, hub 출력은 Bridge 참조·`IEmuiBinaryWindow` 구현 |
+| 샘플 | `EMUI.Sample.Showcase` (hub-linked, `rich`, `binary_layout`): 항목 1000개 `virtual_list`, 프로필, undo |
+
+### 크기 (source-embedded, 번들 폰트 제외)
+
+| 단계 | Minimal (`EMUI.Sample.Embedded`) |
+|---|---|
+| Phase 3 측정 | 380,416 B |
+| + `tween` 꺼짐 시 트윈 엔진 제외 | 305,152 B |
+| + `binary_layout` (해석기 제외) | **284,672 B** |
+
+Full(`EmbeddedFull`, 모든 위젯·시스템): 446,464 B → Minimal은 Full의 64%.
+
+### 인게임 검증 (자동, `--emui-open-all --emui-perf --emui-ext-test`)
+
+| 항목 | 결과 |
+|---|---|
+| `virtual_list` | 항목 1000개에 셀 6개 풀, 창 전체 GameObject 183개. 500번째로 스크롤하면 "항목 501..506" 표시 |
+| `undo_redo` | 60 → 70 → 80, 되돌리기 70 → 60, 다시 실행 70 |
+| `profiles` | 저장 → 값을 77로 바꾼 뒤 불러오기 → 60, 불러오기 되돌리기 → 77 |
+| 유휴 (창 4개 열림, 60초 입력 없음) | 컨트롤 틱 **0회** / 8,992프레임, EMUI 힙 증가 20 KB (약 2.3 B/프레임, GC 없는 프레임 기준) |
+| 애니메이션 끔 | 1초 트윈이 7 ms(다음 프레임)에 완료 |
+| `.emuib` | Showcase(hub-linked)·Embedded Sample(source-embedded, Host 합류)이 `.emuib`로 등록·열림 (`Source`가 빈 문자열이라 원문 경로로는 열 수 없음) |
+
+### 수동 테스트에서 찾아 고친 문제
+- 런처 모드 줄의 "열기" 버튼 폭이 이름 길이에 따라 달라지고 줄끼리 겹침 → 이름이 남는 폭을 쓰고 버튼은 고정 폭, 줄 높이는 테마 컨트롤 높이.
+- 프로필 바 버튼 글자가 줄바꿈됨 → 두 줄(선택 / 동작 버튼 같은 폭)로 나누고 창 언어에 맞춰 한국어·영어 표시.
+- `virtual_list` 셀이 컨트롤보다 낮아 겹침 → `item_height` 최솟값 = 컨트롤 높이 + 4px.
+

@@ -55,4 +55,16 @@ dotnet test EMUI.sln -c Release   # 포맷·설정·Generator 테스트
 - 런처 열기: `Ctrl+G` (EMUI 설정에서 변경). 테스트용 실행 인자: `--emui-perf`(성능 로그), `--emui-open-all`(모든 창 자동 열기), `--emui-phase3-test`(Phase 3 시스템 자동 확인). 개발자 모드(EMUI 설정)에서는 프로파일러 창과 `UserData/EMUI/HotReload/<ModId>.emui` 핫리로드가 켜집니다.
 - 모드 단축키(계약 1.1): `EmuiHotkeys.Register(modId, "id", "표시 이름", "Ctrl+Shift+S", () => ...)`. 충돌 감지·재지정(EMUI 설정)·입력칸 타이핑 중 차단은 Host가 처리합니다.
 - 소스 내장형(source-embedded): `emui.conf`에 `mode = "source-embedded"`를 두고, 모드 초기화 때 `<RootNamespace>.Emui.EmuiEmbedded.Start(settings, "Ctrl+Shift+M")`를 부릅니다. 켠 위젯만 모드 DLL에 들어가고, EMUI가 설치돼 있으면 런처에 합류, 없으면 단독 창으로 동작합니다. 이 모드는 `EMUI.Bridge`를 참조하지 않습니다 (예: [`samples/EMUI.Sample.Embedded`](samples/EMUI.Sample.Embedded)).
+- 확장 기능 (`rich` 프리셋): `virtual_list`(셀 풀링, 항목은 `IEmuiListSource<T>` + `IEmuiListItem`), `profiles`(창 위쪽 프로필 바, 클립보드 내보내기/가져오기), `undo_redo`(`Ctrl+Z` / `Ctrl+Y`), `tween`(EMUI 설정 "애니메이션"). `[optimize] binary_layout = true`면 `.emui` 대신 컴파일된 `.emuib`를 넣습니다 (예: [`samples/EMUI.Sample.Showcase`](samples/EMUI.Sample.Showcase)). 인게임 자동 확인: `--emui-ext-test`.
 - 게임 API 호환 검사: `dotnet test`가 EMUI 런타임 DLL이 쓰는 표준 라이브러리 API가 게임 `Managed/`에 있는지 확인합니다(게임 경로가 설정된 경우).
+
+### NuGet 패키지로 모드 만들기 (저장소 밖)
+
+```powershell
+dotnet pack packaging/EMUI -c Release -o artifacts   # artifacts/EMUI.<버전>.nupkg
+```
+
+모드 프로젝트에 로컬 피드(`artifacts`)를 추가하고 `<PackageReference Include="EMUI" Version="0.4.0" />` 하나만 넣으면 됩니다. 빌드 태스크·소스 생성기·도구가 함께 들어 있어 별도 설정이 필요 없습니다.
+- hub-linked(기본): `EMUI.Bridge.1.dll`을 컴파일 전용으로 자동 참조합니다 (게임에는 EMUI Host가 설치). `MelonLoader` 참조는 모드가 가집니다.
+- source-embedded(`emui.conf`의 `mode = "source-embedded"`): Bridge를 참조하지 않고 EMUI·O5Kit 소스를 모드 DLL에 함께 컴파일합니다. Unity 참조(UnityEngine 모듈, UI, TextMeshPro)는 모드가 가집니다 ([`samples/embedded.unity-refs.props`](samples/embedded.unity-refs.props) 목록 참고).
+- 패키지에는 O5Kit 소스(LGPL-3.0)와 라이선스 파일이 포함됩니다.

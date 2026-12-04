@@ -84,6 +84,7 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 - `label`은 표시 텍스트를 `text`로, 다른 위젯은 자기 앞에 붙는 설명을 `label`로 씁니다.
 - **바인딩 타입별 값 매핑**: `dropdown`/`segmented`의 `int`는 옵션 인덱스(0부터), `Enum`은 옵션 i ↔ i번째로 선언된 enum 멤버(개수가 다르면 `EMUI002`), `string`은 옵션의 원본 값(`@key`이면 `@`를 뗀 키)입니다. `color_picker`의 `UnityEngine.Color` 매핑은 Unity 의존 계층(`EMUI.Core`)에서만 생성되며, `EMUI.Format`은 RGBA `uint`로만 다룹니다.
 - **`virtual_list` 템플릿**: `template`은 `parent = "template"`인 `[layout.<id>]`를 가리킵니다. 템플릿 레이아웃은 마운트되지 않고 셀 원형으로만 쓰입니다.
+- **`virtual_list` 바인딩 (계약 1.2)**: 바인딩 프로퍼티는 `IEmuiListSource<T>`(`Count`, 인덱서, `Changed` 이벤트)입니다. 런타임은 보이는 셀만 만들어 재사용하고(셀 풀링), 원본의 `Changed`가 오거나 스크롤할 때만 다시 맞춥니다. `item_height`는 테마 컨트롤 높이 + 4px보다 작으면 그 값으로 올립니다. 항목 `T`가 `IEmuiListItem`을 구현하면 템플릿 안 위젯 ID를 키로 `Get`/`Set`/`Invoke`를 부릅니다 (값 형식: label = string 또는 `ToString()`, toggle = bool, slider·숫자 input_field = double, input_field = string, dropdown·segmented = int, multi_dropdown = int 비트마스크, color_picker = uint RGBA). 구현하지 않은 항목은 템플릿의 첫 `label`에 `ToString()`을 표시합니다. 셀 값 변경은 `undo_redo` 기록 대상이 아닙니다 (항목이 바뀌면 원본이 `Changed`로 알림).
 
 ### 2.5 부모·형제 순서 규칙
 - `parent`는 `"root"`, 다른 `layout.<id>`, 또는 컨테이너 위젯 `card`의 ID입니다(정의 순서는 무관). 그 밖의 위젯을 부모로 지정하거나, 없는 부모·트리 순환이 있으면 `EMUI005`.
@@ -127,7 +128,7 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 ## 4. 시맨틱 테마 토큰 (`@color.*`) & 다국어 (`@key`)
 
 ### 4.1 표준 시맨틱 테마 토큰
-하드코딩 hex 색상 대신 시맨틱 토큰을 사용하면 유저가 전역 테마(Dark / Light / High-Contrast / Custom)를 바꿀 때 모든 모드가 일관되게 전환됩니다. 표준 토큰 ID(`.emuib`에서 사용)는 아래 나열 순서대로 `0`부터 부여합니다.
+하드코딩 hex 색상 대신 시맨틱 토큰을 사용하면 유저가 전역 테마(Dark / Light / High-Contrast / Custom)를 바꿀 때 모든 모드가 일관되게 전환됩니다. 표준 토큰 ID(`.emuib` 색상 섹션용 예약, v1은 문자열로 저장)는 아래 나열 순서대로 `0`부터 부여합니다.
 
 - 배경/표면: `@color.window_bg`(0), `@color.topbar_bg`(1), `@color.surface`(2), `@color.surface_alt`(3), `@color.control_bg`(4), `@color.control_hover`(5)
 - 텍스트: `@color.text`(6), `@color.text_muted`(7), `@color.text_disabled`(8)
@@ -174,14 +175,20 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 
 ## 6. `.emuib` 초경량 바이너리 포맷 명세 (`binary_layout = true`)
 
-엔디언: **Little-Endian**. 모든 오프셋은 파일 시작 기준 바이트 오프셋이며, 섹션은 4바이트 정렬합니다. 로더는 단일 선형 패스로 헤더·테이블을 검증하며 **로드 시 파싱용 할당이 없습니다**. 문자열은 처음 표시될 때 UTF-8에서 1회 디코드해 캐시합니다.
+엔디언: **Little-Endian**. 모든 오프셋은 파일 시작 기준 바이트 오프셋이며, 섹션은 4바이트 정렬합니다. 참조 구현: `EMUI.Format.Binary.EmuibWriter` / `EmuibReader`.
+
+`.emuib`는 빌드 때 이미 검증된 문서(`EMUI000`~`EMUI018` 오류 없음)만 담습니다. 로더는 TOML 토큰화·스키마 검증·조건식 파싱 없이 단일 패스로 `EmuiDocument`를 재구성하고, 구조 손상(매직·버전·`FileSize`·섹션/인덱스 범위·바이트코드 스택)만 검사합니다. 그래서 `source-embedded` + `binary_layout`이면 `.emui` 해석기(`EmuiLoader`·`TomlParser`·`EmuiConfig`)를 모드 DLL에서 뺄 수 있습니다.
+
+> **v1 개정 (Phase 3)**: 초안의 고정 길이 위젯별 속성 레코드(§6.5 표)는 런타임이 쓰는 속성(`hotkey`, `style`, `min_size`, `math_eval` 등)을 모두 담지 못해 **타입 있는 일반 속성 목록**으로 바꿨습니다. 노드 레코드는 24B, 노드 순서는 소스 순서(= `IdSlot`)입니다. 헤더·문자열 테이블·i18n·조건식 바이트코드는 초안 그대로입니다. 크기는 원문 `.emui`와 비슷합니다(샘플 기준 ±3%, 대부분 문자열). 얻는 것은 파일 크기가 아니라 해석기 제거와 로드 시간입니다.
+
+섹션 순서: 헤더 → 문서 레코드 → 노드 테이블 → 속성 테이블 → 조건식 → i18n → 문자열 테이블.
 
 ### 6.1 Header (48 Bytes)
 | 오프셋 | 크기 | 필드 | 설명 |
 |---|---|---|---|
 | `0x00` | 4B | `Magic` | `0x45 0x4D 0x55 0x49` (`"EMUI"`) |
 | `0x04` | 2B | `FormatVersion` | `uint16` (`1`) |
-| `0x06` | 2B | `Flags` | `uint16` (Bit0: HasI18n, Bit1: HasExprBytecode, Bit2: HasColorSection) |
+| `0x06` | 2B | `Flags` | `uint16` (Bit0: HasI18n, Bit1: HasExprBytecode, Bit2: HasColorSection — v1은 쓰지 않음) |
 | `0x08` | 2B | `NodeCount` | `uint16` 전체 레이아웃+위젯 노드 수 (템플릿 포함) |
 | `0x0A` | 2B | `LangCount` | `uint16` 내장 언어 수 |
 | `0x0C` | 4B | `FileSize` | `uint32` 전체 파일 크기 (경계 검사용) |
@@ -190,48 +197,40 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 | `0x18` | 4B | `PropTableOffset` | `uint32` 속성 테이블 시작 오프셋 (§6.5) |
 | `0x1C` | 4B | `StringTableOffset` | `uint32` 문자열 테이블 오프셋 (§6.6) |
 | `0x20` | 4B | `I18nOffset` | `uint32` i18n 섹션 오프셋 (`0` = 없음) |
-| `0x24` | 4B | `ColorOffset` | `uint32` 색상 섹션 오프셋 (`0` = 없음) |
+| `0x24` | 4B | `ColorOffset` | `uint32` 색상 섹션 오프셋 (v1: 항상 `0`, §6.8) |
 | `0x28` | 4B | `ExprOffset` | `uint32` 조건식 바이트코드 섹션 오프셋 (`0` = 없음) |
 | `0x2C` | 4B | `ExprSize` | `uint32` 조건식 섹션 크기 (≤ 65535) |
 
 ### 6.2 공용 참조 타입
 - **`StrRef` (`uint16`)**: 문자열 테이블 인덱스. `0xFFFF` = 없음.
-- **`TextRef` (`uint16`)**: `0xFFFF` = 없음. Bit15 = 0 → 리터럴 문자열 인덱스(0~32766), Bit15 = 1 → i18n 키 인덱스(하위 15비트).
-- **`ColorRef` (`uint16`)**: `0xFFFF` = 없음. Bit15 = 0 → 테마 토큰 ID(0~14 표준, 256 이상 사용자 정의 토큰), Bit15 = 1 → 색상 리터럴 인덱스(하위 15비트).
 
-### 6.3 문서 레코드 (32 Bytes) — `[meta]` + `[window]`
-`DocIdRef`(StrRef) · `DefaultLang`(uint16, 언어 인덱스) · `TitleRef`(TextRef) · `Width` · `Height` · `MinWidth` · `MinHeight` · `MaxWidth` · `MaxHeight` (각 uint16, `0` = 미지정) · `PadLeft` · `PadTop` · `PadRight` · `PadBottom` · `Spacing` (각 uint16) · `BgRef`(ColorRef) · `WindowFlags`(uint8: Bit0 resizable, Bit1 scroll) · `Reserved`(uint8).
+### 6.3 문서 레코드 — `[meta]` + `[window]`
+`DocIdRef`(StrRef) · `DefaultLangRef`(StrRef) · `I18nDirRef`(StrRef) · `Format`(u16) · `WindowProps`(u32, 속성 테이블 기준 바이트 오프셋, §6.5) · `UsedKeyCount` · `UsedControlCount` · `UsedSystemCount` · `Reserved` (각 u16) · 이어서 `StrRef` 목록 (사용 i18n 키 → 사용 위젯 피처 → 사용 시스템 피처), 4바이트 패딩.
 
-### 6.4 노드 테이블 (`NodeCount × 12B`)
-노드는 **전위(pre-order) 순서**로 저장하며, 같은 부모의 형제는 §2.5 순서를 따릅니다. 따라서 런타임은 정렬 없이 순서대로 생성합니다.
-- `ushort ParentIndex` (`0xFFFF` = root, `0xFFFE` = template)
-- `byte NodeKind` (0 = Layout, 1 = Widget)
-- `byte SubType` (`LayoutType` 또는 `WidgetType` enum, §2.3/§2.4 표 순서대로 0부터)
-- `ushort IdSlot` (컴파일 타임 생성 정수 ID 슬롯)
-- `ushort EnableExprOffset` (`ExprOffset` 기준 상대 오프셋, `0xFFFF` = 없음)
-- `ushort VisibleExprOffset` (동일)
-- `ushort PropOffset` (`PropTableOffset` 기준, **4바이트 단위**)
+### 6.4 노드 테이블 (`NodeCount × 24B`)
+노드는 **소스 순서**로 저장하며 인덱스가 곧 `IdSlot`입니다. 형제 순서(§2.5: `order`, 동률이면 소스 순서)는 로더가 `Order`로 정렬해 복원합니다.
+- `u16 ParentIndex` (노드 인덱스, `0xFFFF` = root, `0xFFFE` = template)
+- `u8 NodeKind` (0 = Layout, 1 = Widget) · `u8 Flags` (Bit0: 정수 값 위젯)
+- `StrRef IdRef` · `StrRef TypeRef`
+- `u16 EnableExprOffset` · `u16 VisibleExprOffset` (`ExprOffset` 기준 상대 오프셋, `0xFFFF` = 없음)
+- `u8 ValueType` (0 None, 1 Bool, 2 Number, 3 String) · `u8` · `u16` (예약)
+- `i32 Order`
+- `u32 PropOffset` (`PropTableOffset` 기준 바이트 오프셋)
 
 ### 6.5 속성 테이블
-모든 레코드는 **공통 헤더 12B** 뒤에 타입별 필드가 붙고 4바이트로 패딩됩니다.
-- 공통 헤더: `TooltipRef`(TextRef) · `Width`(uint16, `0` = auto) · `Height`(uint16) · `ColorRef` · `BgRef` · `Reserved`(uint16)
+레코드(창 1개 + 노드마다 1개)는 4바이트 정렬로 시작합니다: `u16 Count` · `u16 Reserved` · 속성 `Count`개.
+속성 = `StrRef Key` + 값. 값 = `u8 Kind`(Bit7: 점 키) + 내용:
 
-| 타입 | 공통 헤더 뒤 필드 | 크기 |
-|---|---|---|
-| `row` / `column` | `Spacing` u16 · `Align` u8 · `Expand` u8 · `Pad` u16×4 | 24B |
-| `grid` | `Columns` u16 · `CellW` u16 · `CellH` u16 · `Spacing` u16 · `Pad` u16×4 | 28B |
-| `scroll` | `Spacing` u16 · `Height` u16 · `Pad` u16×4 | 24B |
-| `label` | `TextRef` · `Style` u8 · `Align` u8 | 16B |
-| `button` | `LabelRef`(TextRef) · `IconRef`(StrRef) · `AccentRef`(ColorRef) · pad u16 | 20B |
-| `toggle` | `LabelRef` · `Default` u8 · pad u8 | 16B |
-| `slider` | `LabelRef` · `FormatRef`(StrRef) · `Flags` u8 (Bit0 log, Bit1 math_eval, Bit2 int) · pad u8×3 · `Min` f64 · `Max` f64 · `Step` f64 · `Default` f64 | 52B |
-| `input_field` | `LabelRef` · `PlaceholderRef`(TextRef) · `DefaultRef`(TextRef) · `Flags` u8 (Bit0 multiline, Bit1 monospace, Bit2 math_eval, Bit3 numeric) · pad u8 | 20B |
-| `dropdown` / `segmented` | `LabelRef` · `OptionCount` u16 · `Default` u16 · pad u16 · `OptionRef`(TextRef)×N | 20B + 2N (패딩) |
-| `multi_dropdown` | `LabelRef` · `OptionCount` u16 · `Default` u32 · `OptionRef`×N | 20B + 2N (패딩) |
-| `color_picker` | `LabelRef` · `Flags` u8 (Bit0 alpha) · pad u8 · `Default` u32 (RGBA) | 20B |
-| `virtual_list` | `ItemHeight` u16 · `Height` u16 · `TemplateNode` u16 (노드 인덱스) · pad u16 | 20B |
-| `separator` | `Thickness` u16 · pad u16 | 16B |
-| `card` | `TitleRef` · `Flags` u8 (Bit0 collapsible, Bit1 default_open, Bit2 toggleable) · `Default` u8 | 16B |
+| Kind | 내용 |
+|---|---|
+| `0` String | `StrRef` |
+| `1` Integer | `i64` |
+| `2` Float | `f64` |
+| `3` Boolean | `u8` |
+| `4` Array | `u16 Count` + 값 `Count`개 (재귀) |
+| `5` Int16 | `i16` (−32768~32767 정수의 압축형) |
+
+노드의 `type`·`parent`는 노드 레코드에 있으므로 속성으로 쓰지 않고, `enable_if`/`visible_if`는 바이트코드(§6.9)로만 저장합니다. 로더가 `type`·`parent` 속성을 되살립니다.
 
 ### 6.6 문자열 테이블 & 풀
 - `uint32 StringCount`, `uint32 Offset[StringCount]` (풀 시작 기준), 이어서 풀.
@@ -242,7 +241,7 @@ bg = "@color.window_bg"           # (선택) 시맨틱 테마 토큰
 - 이어서 언어마다: `StrRef LangTag`, `uint16 Reserved`, `StrRef Value[KeyCount]` (`0xFFFF` = 누락, 4바이트 패딩). 조회는 `(언어 인덱스, 키 인덱스)`로 O(1)입니다.
 
 ### 6.8 색상 섹션
-- `uint16 LiteralCount`, `uint16 CustomTokenCount`, `uint32 Rgba[LiteralCount]`, `StrRef CustomTokenName[CustomTokenCount]` (토큰 ID = 256 + i).
+v1은 색상 섹션을 쓰지 않습니다 (`ColorOffset = 0`). 색은 `.emui`와 같이 문자열 속성(`"@color.accent"` 등)으로 저장하고 런타임이 테마 토큰으로 해석합니다. 형식 예약: `uint16 LiteralCount`, `uint16 CustomTokenCount`, `uint32 Rgba[LiteralCount]`, `StrRef CustomTokenName[CustomTokenCount]`.
 
 ### 6.9 조건식 바이트코드
 식마다 명령어가 이어지고 `OP_RET`로 끝납니다. 노드의 `EnableExprOffset`/`VisibleExprOffset`이 식의 시작을 가리킵니다. 스택은 컴파일러가 타입을 보장하며 최대 깊이는 16입니다.

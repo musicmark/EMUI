@@ -67,7 +67,7 @@ public class GameLanguageTests {
 }
 
 public class PersistLogicTests {
-    private const string Doc =
+    internal const string Doc =
         "[meta]\nformat = 1\nid = \"p\"\n[window]\ntitle = \"P\"\n" +
         "[widget.tgl]\nparent = \"root\"\ntype = \"toggle\"\n" +
         "[widget.sld]\nparent = \"root\"\ntype = \"slider\"\nmin = 0\nmax = 10\n" +
@@ -76,7 +76,7 @@ public class PersistLogicTests {
         "[widget.col]\nparent = \"root\"\ntype = \"color_picker\"\n" +
         "[widget.notsaved]\nparent = \"root\"\ntype = \"toggle\"\n";
 
-    private static EmuiDocument Load() {
+    internal static EmuiDocument Load() {
         var bag = new DiagnosticBag("p.emui");
         var d = EmuiDocument.Load(Doc, "p.emui", bag);
         Assert.False(bag.HasErrors, string.Join("\n", bag.Items));
@@ -84,7 +84,7 @@ public class PersistLogicTests {
     }
 
     /// <summary>슬롯 = .emui 노드 순서. notsaved는 Persist가 아님. sld는 5 초과를 거부(검증 롤백).</summary>
-    private sealed class FakeWindow : IEmuiGeneratedWindow {
+    internal sealed class FakeWindow : IEmuiGeneratedWindow {
         public FakeWindow(EmuiDocument doc) {
             _slot = doc.Nodes.ToDictionary(n => n.Id, n => n.IdSlot);
             PersistSlots = new[] { "tgl", "sld", "txt", "dd", "col" }.Select(i => _slot[i]).ToArray();
@@ -202,5 +202,128 @@ public class LauncherTextTests {
         Assert.True(new HostSettings().OpenOnStart);
         var s = new HostSettings { OpenOnStart = false };
         Assert.False(HostSettings.FromJson(s.ToJson()).OpenOnStart);
+    }
+}
+
+public class UndoHistoryTests {
+    private static EmuiDocument Doc() => PersistLogicTests.Load();
+
+    [Fact]
+    public void Undo_and_redo_walk_groups_in_order() {
+        var doc = Doc();
+        var w = new PersistLogicTests.FakeWindow(doc);
+        var sld = doc.Find("sld")!;
+        var h = new UndoHistory();
+        bool Apply(EmuiNode n, object? v) => ValueLogic.Write(w, n, v);
+        w.Sld = 2; h.Record(new[] { new ValueChange(sld, 1.0, 2.0) });
+        w.Sld = 3; h.Record(new[] { new ValueChange(sld, 2.0, 3.0) });
+        Assert.True(h.Undo(Apply)); Assert.Equal(2, w.Sld);
+        Assert.True(h.Undo(Apply)); Assert.Equal(1, w.Sld);
+        Assert.False(h.CanUndo);
+        Assert.True(h.Redo(Apply)); Assert.Equal(2, w.Sld);
+        Assert.Equal(1, h.RedoCount);
+    }
+
+    [Fact]
+    public void New_change_clears_redo_and_capacity_drops_oldest() {
+        var doc = Doc();
+        var sld = doc.Find("sld")!;
+        var h = new UndoHistory(capacity: 2);
+        for (int i = 0; i < 3; i++) h.Record(new[] { new ValueChange(sld, (double)i, i + 1.0) });
+        Assert.Equal(2, h.UndoCount);
+        h.Undo((_, _) => true);
+        Assert.True(h.CanRedo);
+        h.Record(new[] { new ValueChange(sld, 0.0, 1.0) });
+        Assert.False(h.CanRedo);
+        h.Record(new ValueChange[0]); // 빈 묶음은 기록하지 않음
+        Assert.Equal(2, h.UndoCount);
+    }
+
+    [Fact]
+    public void Group_undo_applies_in_reverse() {
+        var doc = Doc();
+        var w = new PersistLogicTests.FakeWindow(doc);
+        var sld = doc.Find("sld")!;
+        var h = new UndoHistory();
+        h.Record(new[] { new ValueChange(sld, 1.0, 2.0), new ValueChange(sld, 2.0, 4.0) });
+        h.Undo((n, v) => ValueLogic.Write(w, n, v));
+        Assert.Equal(1, w.Sld);
+        h.Redo((n, v) => ValueLogic.Write(w, n, v));
+        Assert.Equal(4, w.Sld);
+    }
+
+    [Fact]
+    public void Value_nodes_skip_non_values() {
+        var ids = ValueLogic.ValueNodes(Doc()).Select(n => n.Id).ToList();
+        Assert.Equal(new[] { "tgl", "sld", "txt", "dd", "col", "notsaved" }, ids);
+    }
+}
+
+public class ProfileLogicTests {
+    [Theory]
+    [InlineData("  내 프로필 ", "내 프로필")]
+    [InlineData(@"a/b\c:d*e?", "abcde")]
+    [InlineData("...", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Clean_name(string? raw, string? expected) => Assert.Equal(expected, ProfileLogic.CleanName(raw));
+
+    [Fact]
+    public void Clean_name_is_capped() => Assert.Equal(ProfileLogic.MaxNameLength, ProfileLogic.CleanName(new string('x', 100))!.Length);
+
+    [Fact]
+    public void Next_name_fills_first_gap() =>
+        Assert.Equal("프로필 2", ProfileLogic.NextName(new[] { "프로필 1", "프로필 3" }));
+
+    [Fact]
+    public void Export_import_returns_only_changed_values_as_undo_group() {
+        var doc = PersistLogicTests.Load();
+        var a = new PersistLogicTests.FakeWindow(doc) { Tgl = true, Sld = 4, Txt = "x", NotSaved = true };
+        var json = ProfileLogic.Export(a, doc);
+        Assert.Contains("notsaved", json); // 프로필은 Persist 여부와 관계없이 모든 값
+        var b = new PersistLogicTests.FakeWindow(doc) { Sld = 4 };
+        var changes = ProfileLogic.Import(b, doc, json)!;
+        Assert.Equal(new[] { "tgl", "txt", "notsaved" }, changes.Select(c => c.Node.Id));
+        Assert.True(b.Tgl); Assert.Equal("x", b.Txt);
+        var undo = new UndoHistory();
+        undo.Record(changes);
+        undo.Undo((n, v) => ValueLogic.Write(b, n, v));
+        Assert.False(b.Tgl); Assert.Equal("", b.Txt); Assert.False(b.NotSaved);
+    }
+
+    [Fact]
+    public void Import_reports_rejected_and_ignores_non_objects() {
+        var doc = PersistLogicTests.Load();
+        var w = new PersistLogicTests.FakeWindow(doc);
+        var rejected = new List<string>();
+        var changes = ProfileLogic.Import(w, doc, "{\"sld\": 9, \"tgl\": 1}", rejected)!;
+        Assert.Empty(changes);
+        Assert.Equal(new[] { "sld", "tgl" }, rejected.OrderBy(x => x));
+        Assert.Null(ProfileLogic.Import(w, doc, "[1,2]"));
+        Assert.Null(ProfileLogic.Import(w, doc, "not json"));
+    }
+
+    [Fact]
+    public void List_reads_json_files_sorted() {
+        var dir = Path.Combine(Path.GetTempPath(), "emui-profiles-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            File.WriteAllText(ProfileLogic.PathOf(dir, "b"), "{}");
+            File.WriteAllText(ProfileLogic.PathOf(dir, "A"), "{}");
+            File.WriteAllText(Path.Combine(dir, "skip.txt"), "");
+            Assert.Equal(new[] { "A", "b" }, ProfileLogic.List(dir));
+            Assert.Empty(ProfileLogic.List(Path.Combine(dir, "missing")));
+        } finally { Directory.Delete(dir, true); }
+    }
+}
+
+public class HostSettingsPhase3Tests {
+    [Fact]
+    public void Animations_and_open_on_start_round_trip() {
+        var s = new HostSettings { Animations = false, OpenOnStart = false };
+        var r = HostSettings.FromJson(s.ToJson());
+        Assert.False(r.Animations);
+        Assert.False(r.OpenOnStart);
+        Assert.True(HostSettings.FromJson("{}").Animations);
     }
 }

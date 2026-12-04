@@ -76,14 +76,14 @@ Roslyn Source Generator는 소스를 **추가만** 할 수 있고 컴파일의 �
 ### 4.2 `[features.systems]`
 | `emui.conf` 키 | C# 전처리 심볼 | 설명 |
 |---|---|---|
-| `tween` | `EMUI_USE_TWEEN` | UI 전환/호버 애니메이션 (OFF 시 즉시 적용) |
+| `tween` | `EMUI_USE_TWEEN` | UI 전환/호버 애니메이션 (OFF 시 즉시 적용). `source-embedded`에서 끄면 트윈 엔진 연결(LitMotion·DOTween·PrimeTween·GTweens)을 DLL에서 뺌. `hub-linked`는 Host 공용이라 EMUI 설정의 "애니메이션"으로 전역 on/off |
 | `tooltip` | `EMUI_USE_TOOLTIP` | 호버 툴팁 |
 | `i18n` | `EMUI_USE_I18N` | `@key` 다국어 + ADOFAI 언어 자동 동기화 |
 | `conditional_ui` | `EMUI_USE_CONDITIONAL_UI` | `enable_if` / `visible_if` & 유효성 롤백 |
 | `math_eval` | `EMUI_USE_MATH_EVAL` | 숫자 입력칸 사칙연산 수식 계산 (`1+2*PI`) |
 | `auto_persist` | `EMUI_USE_AUTO_PERSIST` | `Persist = true` 바인딩 자동 저장/로드 |
-| `profiles` | `EMUI_USE_PROFILES` | 설정 프로필 전환 및 Import/Export |
-| `undo_redo` | `EMUI_USE_UNDO_REDO` | 설정 변경 `Ctrl+Z` / `Ctrl+Y` 스택 |
+| `profiles` | `EMUI_USE_PROFILES` | 창 위쪽 프로필 바: 선택·새로·저장·삭제·내보내기/가져오기(클립보드 JSON). 파일 `UserData/EMUI/<ModId>/profiles/<이름>.json` (auto_persist와 같은 형식, 템플릿 셀 제외 모든 값). 불러오기는 한 번의 undo 묶음 |
+| `undo_redo` | `EMUI_USE_UNDO_REDO` | 사용자가 확정한 값 변경을 창별 100단계까지 기록. `Ctrl+Z` 되돌리기, `Ctrl+Y`·`Ctrl+Shift+Z` 다시 실행. 대상은 커서 아래 창(없으면 포커스 창). 커서가 그 창 위에 있는 동안 Ctrl 조합은 게임(레벨 에디터 등)에 전달하지 않음 |
 | `hotkey_manager` | `EMUI_USE_HOTKEY_MANAGER` | 중앙 단축키 충돌 감지 & 입력 포커스 차단 |
 | `fault_isolation` | `EMUI_USE_FAULT_ISOLATION` | 창별 예외 격리 샌드박스 |
 
@@ -96,13 +96,13 @@ Roslyn Source Generator는 소스를 **추가만** 할 수 있고 컴파일의 �
 | `emui.conf` 키 | 종류 | 기본값 | 효과 |
 |---|---|---|---|
 | `static_codegen` | 빌드 타임 (모드 DLL) | `true` | 리플렉션·딕셔너리 조회 제거, 컴파일 타임 정적 바인딩 생성 |
-| `binary_layout` | 빌드 타임 (모드 DLL) | `false` | `.emui` 텍스트 대신 초경량 `.emuib` 바이너리로 컴파일/임베드 |
+| `binary_layout` | 빌드 타임 (모드 DLL) | `false` | `.emui` 원문 대신 컴파일된 `.emuib`(FORMAT §6)를 넣음. 런타임은 해석·검증 없이 읽고, `source-embedded`면 `.emui` 해석기(TOML 파서·검증기·`emui.conf` 해석기)를 모드 DLL에서 뺌 (샘플 Minimal: 약 20 KB 감소). Host 핫 리로드는 그대로 `.emui` 원문을 씀 |
 | `lazy_mount` | 창별 런타임 힌트 | `true` | 창을 처음 열기 전까지 Unity `GameObject`/TMP 미생성 |
 | `unmount_on_close` | 창별 런타임 힌트 | `true` | 창이 닫히면 UI 트리 Destroy 또는 풀 반환 |
 | `object_pool` | 창별 런타임 힌트 | `true` | 드롭다운 항목 및 `virtual_list` 셀 오브젝트 풀링 |
 | `sub_canvas_per_window` | 창별 런타임 힌트 | `true` | 해당 모드 창에 중첩 Canvas를 두어 타 창 리빌드 전파 차단 |
 | `bundled_fonts` | source-embedded 전용 | `false` | O5Kit 번들 폰트(SUIT·JetBrains Mono, 약 1.1 MB)를 모드 DLL에 넣음. `false`면 OS 글꼴(맑은 고딕 등) 사용. hub-linked에서는 무시(`EMUI013`) |
-| `event_driven_tick` | Host 전역 | `true` | 열린 EMUI 창이 없으면 컨트롤 틱 0회 (창이 열려 있을 때의 틱 축소는 Phase 3) |
+| `event_driven_tick` | Host 전역 | `true` | 입력(커서 이동·버튼·휠·키·입력칸 포커스·화면 크기 변경·창 순서 변경)이 있은 뒤 0.5초 동안만 컨트롤 틱. 창이 열려 있어도 입력이 없으면 틱 0회. 게임 창에 포커스가 없을 때 커서가 지나가는 것은 입력으로 보지 않음. 툴팁·도형 갱신은 매 프레임 |
 | `shared_resources` | Host 전역 | `true` | 폰트·9-slice 셰이프·아이콘 아틀라스를 허브에서 1벌만 공유 |
 
 - **빌드 타임**: 모드 빌드 결과물만 바꿉니다. 두 모드 모두 적용됩니다.

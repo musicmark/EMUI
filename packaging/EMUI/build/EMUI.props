@@ -1,0 +1,13 @@
+<Project>
+  <!-- NuGet 패키지 EMUI: 저장소 경로 대신 패키지 안의 도구·소스를 쓰도록 EMUI.Build / EMUI.Source targets의 경로를 미리 정합니다. -->
+  <PropertyGroup>
+    <_EmuiPkgRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_EmuiPkgRoot>
+    <EmuiBuildTaskAssembly Condition="'$(EmuiBuildTaskAssembly)' == ''">$(_EmuiPkgRoot)tasks/netstandard2.0/EMUI.Build.dll</EmuiBuildTaskAssembly>
+    <_EmuiSrcRoot>$(_EmuiPkgRoot)src/</_EmuiSrcRoot>
+    <_EmuiRepoRoot>$(_EmuiPkgRoot)</_EmuiRepoRoot>
+    <_EmuiVendorDll>$(_EmuiPkgRoot)tools/VendorO5Kit/VendorO5Kit.dll</_EmuiVendorDll>
+    <_EmuiIfgDll>$(_EmuiPkgRoot)tools/IconFontGen/IconFontGen.dll</_EmuiIfgDll>
+    <_EmuiO5KitSrc Condition="'$(O5KitSrc)' == ''">$(_EmuiPkgRoot)o5kit/O5Kit</_EmuiO5KitSrc>
+    <_EmuiPrebuiltTools>true</_EmuiPrebuiltTools>
+  </PropertyGroup>
+</Project>

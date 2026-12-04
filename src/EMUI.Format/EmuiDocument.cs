@@ -103,7 +103,9 @@ namespace EMUI.Format {
         }
 
         /// <summary>.emui 텍스트를 파싱·검증합니다. 진단은 <paramref name="diagnostics"/>에 쌓입니다.</summary>
+#if !EMUI_OPT_BINARY_LAYOUT // source-embedded + binary_layout: 해석기(EmuiLoader·TomlParser)를 DLL에서 뺍니다 (.emuib만 읽음).
         public static EmuiDocument Load(string text, string? path, DiagnosticBag diagnostics) =>
             new EmuiLoader(path, diagnostics).Load(text);
+#endif
     }
 }

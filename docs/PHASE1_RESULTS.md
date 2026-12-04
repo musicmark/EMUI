@@ -25,7 +25,7 @@
 | 예제가 진단 0건(Info 제외) + 형제 순서 = 파일 순서 | 통과 | `ExampleTests` |
 | 생성 코드 스냅샷 | 통과 | `Generated_code_matches_snapshot` (`EMUI_UPDATE_SNAPSHOTS=1`로 갱신) |
 | *(추가)* 생성 코드 실제 동작 | 통과 | 생성 어셈블리를 메모리에 로드해 검증 롤백, 변경 알림, enum/flags/string 옵션 매핑, 조건식, 초기화, 범위 밖 거부 확인 |
-| *(확장)* `.emuib` 라운드트립 | 미착수 | 확장 항목 |
+| *(확장)* `.emuib` 라운드트립 | 통과 (Phase 3에서 구현) | `EmuibTests`: 오류 없는 모든 샘플·예제·테스트 벡터를 인코드→디코드해 트리·속성·조건식·i18n이 같고, 다시 쓰면 같은 바이트 |
 
 ## 구현 중 확정한 세부 사항
 - `input_field`는 `math_eval = true`이거나 `default`가 숫자면 숫자형으로 판정합니다 (바인딩 타입과 불일치 시 EMUI002).

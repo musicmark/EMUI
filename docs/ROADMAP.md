@@ -40,7 +40,7 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [x] 조건식 파서 & 타입 검사기 (위젯별 식 타입, 순환 감지, 스택 깊이 검사)
   - [x] `.emui` 호환성 린터 (`EMUI000`~`EMUI018`)
   - [x] `emui.conf` 프리셋 전개기 (`none`/`minimal`/`standard`/`rich`/`full` + 3-상태 개별 override + csproj 프로퍼티 + `auto_detect_from_emui`)
-  - [ ] *(확장)* `.emuib` 인코더 & 디코더 (FORMAT §6 전 섹션 + 바이트코드)
+  - [x] *(확장, Phase 3에서 완료)* `.emuib` 인코더 & 디코더 (FORMAT §6 v1: 헤더·문자열·i18n·바이트코드 + 일반 속성 목록, 라운드트립 테스트)
 - [x] `EMUI.Build` (MSBuild 태스크 + `build/EMUI.targets`):
   - [x] `CoreCompile` 이전에 `EMUI.Format`으로 최종 피처 집합 확정 → `obj/emui.resolved.json` 기록
   - [x] `source-embedded` 모드에서만 `DefineConstants`에 `EMUI_USE_*` / `EMUI_OPT_*` 추가
@@ -74,7 +74,7 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [x] *(Phase 3에서 완료)* **창별 중첩 `Canvas` 격리**(`sub_canvas_per_window`): Phase 2에서는 정렬 재정의 없이 넣어 클릭 판정 순서가 깨져 껐고, Phase 3에서 정렬 순서 직접 관리 방식으로 재도입
   - [x] *(O5Kit `O5ColorSpace` 사용, 인게임 색 육안 확인 필요)* Linear / Gamma 색공간 보정 엔진 (`CanvasRenderer.SetColor` + 사용 가능 시 `vertexColorAlwaysGammaSpace`)
   - [x] `EMUIWindowManager` (스마트 캐스케이드 배치, 경계 클램핑, `BringToFront`, `ESC` 포커스 스택, 일괄 정렬 Cascade/Tile/Close All)
-  - [x] *(부분)* `DirtyScheduler`: 열린 창이 없으면 틱 0회. 열린 창의 컨트롤 틱 제거와 0 B 할당 측정은 Phase 3로 이월
+  - [x] `DirtyScheduler`: 열린 창이 없으면 틱 0회. *(Phase 3에서 완료)* 창이 열려 있어도 입력이 없으면 컨트롤 틱 0회, 할당 측정 (`PHASE3_RESULTS.md`)
   - [x] `LazyMountController` (지연 마운트 & 닫힘 시 언마운트. 풀 반환·닫힘 시 유지 힌트는 Phase 3)
   - [x] `SharedResourceCache` (단일 O5Context가 폰트·셰이프·아이콘 공유) (단일 폰트·프로시저럴 9-slice 셰이프·아이콘 아틀라스 공유)
   - [x] `FaultIsolationGuard` (창별 `try/catch` 샌드박스 & 폴백 에러 패널)
@@ -104,7 +104,7 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
 - [x] 위젯 (`EMUI.Controls` 별도 어셈블리 대신 O5Kit 기반 EMUI.Core + `.emui` 런타임 구성으로 제공):
   - [x] 기본 위젯: `Label`, `Button`, `Toggle`, `Separator`, `Card` (`collapsible`/`default_open` 포함)
   - [x] 입력 위젯: `Slider`, `InputField`, `Dropdown`, `MultiDropdown`, `Segmented`, `ColorPicker`
-  - [ ] *(확장)* `VirtualList` (셀 풀링 기반 가상 스크롤, `template` 레이아웃)
+  - [x] *(확장)* `VirtualList` (셀 풀링 기반 가상 스크롤, `template` 레이아웃, 항목 값은 Bridge 1.2 `IEmuiListItem`)
   - [x] 레이아웃 컨테이너: `Row`, `Column`, `Grid`, `ScrollView`
 - [x] 창별 중첩 `Canvas` 재도입 (`sortingOrder` 직접 관리, 툴팁·색 선택 팝업은 팝업 레이어. Phase 2에서 이월)
 - [x] 시스템 (`EMUI.Systems` 별도 어셈블리 대신 Host `Systems/`·`Logic/`):
@@ -113,14 +113,15 @@ EMUI는 가장 위험한 런타임 가정(여러 모드가 한 런처를 공유�
   - [x] `AutoPersist` (디바운스 JSON 저장/로드)
   - [x] `HotkeyManager` (중앙 단축키 테이블 = Bridge 1.1 `EmuiHotkeys`, 충돌 감지/재바인딩, 입력 포커스 시 키 차단 — 최소 Harmony 패치)
   - [x] *(확장)* `MathEval` (O5Kit `Eval` 기반, 숫자 입력칸 수식 & 상수 `PI`)
-  - [ ] *(확장)* `Profiles` (Import/Export), `UndoRedo` (`Ctrl+Z`/`Ctrl+Y`), `Tween` 옵션
+  - [x] *(확장)* `Profiles` (Import/Export), `UndoRedo` (`Ctrl+Z`/`Ctrl+Y`), `Tween` 옵션 (source-embedded에서 끄면 트윈 엔진 제외, Host는 전역 "애니메이션" 설정)
 - [x] Source-Embedded 모드 (`src/EMUI.Source`: 위젯별 선택 컴파일, Host 합류 또는 단독 실행, `bundled_fonts` 선택)
 - [x] 샘플: Hub-Linked = `EMUI.Sample.SpeedMod`, Source-Embedded = `EMUI.Sample.Embedded` (+ 크기 비교용 `EmbeddedFull`), 빌드 크기 측정
 - [x] 게임 `Managed/`에 실제 존재하는 BCL API만 쓰는지 자동 검사 (Phase 2에서 이월, `GameApiCompatTests`)
 - [x] 고대비 테마, 모두 최소화, `unmount_on_close = false` (Phase 2에서 이월)
+- [x] NuGet 패키지 `EMUI` (`packaging/EMUI`): 저장소 밖 모드가 `PackageReference` 하나로 hub-linked / source-embedded 사용 (빌드 태스크·생성기·도구·소스 포함)
 
 ### 완료 기준 (Exit Criteria)
-- Source-Embedded 모드: `Minimal` 프리셋 DLL이 `Full` 프리셋 DLL 크기의 **50% 이하** (초기 목표, 측정값 기록).
+- ~~Source-Embedded 모드: `Minimal` 프리셋 DLL이 `Full` 프리셋 DLL 크기의 50% 이하~~ — **폐지** (2026-12-05). 크기는 측정값만 기록하고, 크기 최적화(`tween` 엔진 제외, `.emuib`)는 적용.
 - Hub-Linked 모드: 사용 선언이 `minimal`인 모드만 등록됐을 때 Host가 미선언 모듈을 활성화하지 않음을 확인하고, `full` 선언 모드 등록 시와의 런타임 메모리 차이를 기록.
 - Hub-Linked 모드와 Source-Embedded 모드가 동일 프로세스 중앙 런처 바에 공존하며 정상 동작.
 - 서로 다른 Bridge minor(예: 1.0, 1.1)로 빌드된 모드들이 **단일 Host·단일 런처 바**에 함께 등록되고, 요구 버전이 더 높은 모드는 "EMUI 업데이트 필요"로 표시됨.

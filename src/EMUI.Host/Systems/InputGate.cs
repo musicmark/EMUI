@@ -44,7 +44,25 @@ namespace EMUI.Host.Systems {
             }
         }
 
-        public static bool Blocking => ForceBlock || TextFocused;
+        /// <summary>추가 차단 조건 (예: undo_redo 창 위에서 Ctrl 누름). 메인 스레드에서 프레임당 1회만 계산합니다.</summary>
+        public static Func<bool>? ExtraBlock;
+        private static int _extraFrame = -1;
+        private static bool _extra;
+
+        private static bool Extra {
+            get {
+                if (ExtraBlock == null) return false;
+                if (Thread.CurrentThread.ManagedThreadId != _mainThread) return _extra;
+                int f = Time.frameCount;
+                if (f != _extraFrame) {
+                    _extraFrame = f;
+                    try { _extra = ExtraBlock(); } catch { _extra = false; }
+                }
+                return _extra;
+            }
+        }
+
+        public static bool Blocking => ForceBlock || TextFocused || Extra;
 
         private static bool ComputeFocused() {
             var es = EventSystem.current;

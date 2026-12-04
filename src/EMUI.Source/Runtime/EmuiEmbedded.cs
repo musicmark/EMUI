@@ -118,11 +118,31 @@ namespace EMUI.Embedded {
             if (EmuiRawInput.GetKeyDown(_key) && ModifiersMatch()) { if (_win == null) Open(); else Close(); }
             if (_win != null && EmuiRawInput.GetKeyDown(KeyCode.Escape)) Close();
             if (_win != null && _ctx != null && _wm != null) {
-                O5Object.TickAll(); // 이 모드에 포함된 O5Kit 사본의 정적 상태라 다른 모드와 공유하지 않습니다.
+#if EMUI_USE_UNDO_REDO
+                bool ctrl = EmuiRawInput.GetKey(KeyCode.LeftControl) || EmuiRawInput.GetKey(KeyCode.RightControl);
+                if (ctrl && _doc != null && (EmuiRawInput.GetKeyDown(KeyCode.Z) || EmuiRawInput.GetKeyDown(KeyCode.Y))) {
+                    bool shift = EmuiRawInput.GetKey(KeyCode.LeftShift) || EmuiRawInput.GetKey(KeyCode.RightShift);
+                    if (EmuiRawInput.GetKeyDown(KeyCode.Y) || shift) _doc.Redo(); else _doc.Undo();
+                }
+#endif
+                // Host와 같은 이벤트 기반 틱: 입력이 없으면 컨트롤 틱을 건너뜁니다 (입력 후 0.5초는 계속).
+                if (InputActivity()) _tickUntil = Time.unscaledTime + 0.5f;
+                if (Time.unscaledTime <= _tickUntil) O5Object.TickAll(); // 이 모드에 포함된 O5Kit 사본의 정적 상태라 다른 모드와 공유하지 않습니다.
                 _ctx.Shapes.Tick(_wm.Canvas.Canvas.scaleFactor);
                 _ctx.Tooltip.Tick();
             }
             if (_saveDue >= 0f && Time.unscaledTime >= _saveDue) FlushPersist();
+        }
+
+        private Vector2 _lastMouse;
+        private float _tickUntil;
+
+        private bool InputActivity() {
+            var mouse = O5Input.MousePosition;
+            bool moved = Application.isFocused && (mouse - _lastMouse).sqrMagnitude > 0.01f;
+            _lastMouse = mouse;
+            return moved || O5Input.GetMouseButton(0) || O5Input.GetMouseButton(1) || O5Input.GetMouseButton(2)
+                || O5Input.MouseScrollDelta.sqrMagnitude > 0f || UnityEngine.Input.anyKey;
         }
 
         private bool ModifiersMatch() {
@@ -134,10 +154,24 @@ namespace EMUI.Embedded {
 
         // ------------------------------------------------------------------ 단독 실행
 
+        /// <summary>binary_layout이면 .emuib를 읽고(해석기 없음), 아니면 .emui 원문을 해석·검증합니다.</summary>
+        private EmuiDocument? LoadDoc(DiagnosticBag bag) {
+            if (_w is EMUI.Bridge.IEmuiBinaryWindow bw && bw.Binary != null && bw.Binary.Length > 0) {
+                try { return EMUI.Format.Binary.EmuibReader.Read(bw.Binary, _id + ".emuib"); }
+                catch (FormatException ex) { bag.Add(EmuiDiagnosticCodes.Syntax, 1, 1, ex.Message); return null; }
+            }
+#if EMUI_OPT_BINARY_LAYOUT
+            bag.Add(EmuiDiagnosticCodes.Syntax, 1, 1, "binary_layout 빌드인데 .emuib가 없습니다.");
+            return null;
+#else
+            return EmuiDocument.Load(_w.Source, _id + ".emui", bag);
+#endif
+        }
+
         private void StartStandalone(string reason) {
             Mode = "standalone";
             var bag = new DiagnosticBag(_id + ".emui");
-            _parsed = EmuiDocument.Load(_w.Source, _id + ".emui", bag);
+            _parsed = LoadDoc(bag);
             if (bag.HasErrors) {
                 Debug.LogError($"[EMUI.Embedded:{_id}] .emui 오류로 창을 만들 수 없습니다:\n" + string.Join("\n", bag.Items.Where(x => x.Severity == EmuiSeverity.Error).Take(5)));
                 _parsed = null;
@@ -174,7 +208,14 @@ namespace EMUI.Embedded {
             });
             _win.CloseRequested += _ => Close();
             var (_, content, _) = O5Factory.ScrollView(_ctx, _win.Content, spacing: 6f);
-            _doc = new DocWindow(_ctx, (RectTransform)_wm.Canvas.Root.transform, _parsed, _w, "auto", OnFault, () => _saveDue = Time.unscaledTime + 0.5f);
+            var opts = new DocOptions();
+#if EMUI_USE_UNDO_REDO
+            opts.Undo = true;
+#endif
+#if EMUI_USE_PROFILES
+            opts.ProfileDir = Path.Combine(Path.GetDirectoryName(PersistPath())!, "profiles");
+#endif
+            _doc = new DocWindow(_ctx, (RectTransform)_wm.Canvas.Root.transform, _parsed, _w, "auto", OnFault, () => _saveDue = Time.unscaledTime + 0.5f, opts);
             try { _doc.Build(content); } catch (Exception e) { OnFault("Build", e); }
         }
 

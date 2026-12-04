@@ -33,7 +33,7 @@ namespace EMUI.Generator {
             o.Line("#pragma warning disable CS1591, CS0618");
             o.Line();
             if (w.Namespace.Length > 0) o.Open($"namespace {w.Namespace}");
-            o.Open($"partial class {w.ClassName} : {Iface}");
+            o.Open($"partial class {w.ClassName} : {Iface}" + (UsesBinary(config) ? ", global::EMUI.Bridge.IEmuiBinaryWindow" : ""));
 
             EmitIds(o, plan);
             EmitStatics(o, w, doc, file, plan, config);
@@ -64,12 +64,25 @@ namespace EMUI.Generator {
             o.Line();
         }
 
+        private static bool UsesBinary(EMUI.Format.Config.ResolvedConfig? config) =>
+            config != null && config.Optimize.TryGetValue("binary_layout", out var f) && f.Enabled;
+
         private static void EmitStatics(W o, WindowModel w, EmuiDocument doc, EmuiFileModel file, BindingPlan plan, EMUI.Format.Config.ResolvedConfig? config) {
             var title = doc.Window.TryGetValue("title", out var te) && te.Value.Kind == TomlKind.String ? te.Value.String : null;
             var display = w.DisplayName ?? (title != null && !title.StartsWith("@", StringComparison.Ordinal) ? title : w.ClassName);
             var modId = w.ModId ?? doc.DocId;
-            o.Line("/// <summary>창의 .emui 원문.</summary>");
-            o.Line($"public const string EmuiSource = {Str(file.Text.Replace("\r\n", "\n"))};");
+            if (UsesBinary(config)) {
+                // binary_layout: 원문 대신 컴파일된 .emuib (spec/EMUI_FORMAT.md §6). 런타임은 TOML 해석·검증 없이 읽습니다.
+                var bytes = EMUI.Format.Binary.EmuibWriter.Write(doc);
+                o.Line("/// <summary>binary_layout = true: .emui 원문은 넣지 않습니다 (EmuiBinary 사용).</summary>");
+                o.Line("public const string EmuiSource = \"\";");
+                o.Line($"/// <summary>컴파일된 .emuib ({bytes.Length} B).</summary>");
+                o.Line($"public static readonly byte[] EmuiBinary = new byte[] {{ {string.Join(",", bytes.Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture)))} }};");
+                o.Line("byte[] global::EMUI.Bridge.IEmuiBinaryWindow.Binary => EmuiBinary;");
+            } else {
+                o.Line("/// <summary>창의 .emui 원문.</summary>");
+                o.Line($"public const string EmuiSource = {Str(file.Text.Replace("\r\n", "\n"))};");
+            }
             o.Line();
             o.Line($"public static global::EMUI.Bridge.EmuiModDescriptor EmuiDescriptor {{ get; }} = new global::EMUI.Bridge.EmuiModDescriptor({Str(modId)}, {Str(display)})");
             o.Line("{");

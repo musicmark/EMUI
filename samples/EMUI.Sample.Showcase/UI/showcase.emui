@@ -1,0 +1,120 @@
+# virtual_list · profiles · undo_redo 예시
+[meta]
+format = 1
+id = "com.example.showcase.main"
+default_lang = "ko"
+
+[window]
+title = "@title"
+size = [640, 780]
+min_size = [380, 320]
+
+[widget.lbl_intro]
+parent = "root"
+type = "label"
+text = "@intro"
+style = "caption"
+
+[widget.tgl_a]
+parent = "root"
+type = "toggle"
+label = "@opt.a"
+default = true
+
+[widget.sld_b]
+parent = "root"
+type = "slider"
+label = "@opt.b"
+min = 0
+max = 100
+step = 1
+default = 50
+enable_if = "tgl_a"
+
+[widget.dd_c]
+parent = "root"
+type = "dropdown"
+label = "@opt.c"
+options = ["@c.one", "@c.two", "@c.three"]
+default = 0
+
+[widget.inp_d]
+parent = "root"
+type = "input_field"
+label = "@opt.d"
+placeholder = "@opt.d_ph"
+default = ""
+
+[layout.row_list]
+parent = "root"
+type = "row"
+spacing = 8
+
+[widget.btn_add]
+parent = "row_list"
+type = "button"
+label = "@btn.add"
+
+[widget.btn_clear]
+parent = "row_list"
+type = "button"
+label = "@btn.clear"
+
+[widget.lst_items]
+parent = "root"
+type = "virtual_list"
+item_height = 44
+height = 240
+template = "tpl_item"
+
+[layout.tpl_item]
+parent = "template"
+type = "row"
+spacing = 8
+
+[widget.it_name]
+parent = "tpl_item"
+type = "label"
+text = ""
+
+[widget.it_on]
+parent = "tpl_item"
+type = "toggle"
+label = "@item.on"
+
+[widget.it_del]
+parent = "tpl_item"
+type = "button"
+label = "@item.del"
+
+[i18n.ko]
+title = "EMUI 쇼케이스"
+intro = "목록은 보이는 줄만 만들어 재사용합니다 (항목 1000개). 맨 위 프로필 줄로 저장·불러오기, Ctrl+Z / Ctrl+Y로 되돌리기."
+opt.a = "옵션 A"
+opt.b = "값 B"
+opt.c = "모드"
+c.one = "하나"
+c.two = "둘"
+c.three = "셋"
+opt.d = "메모"
+opt.d_ph = "메모 입력..."
+btn.add = "항목 추가"
+btn.clear = "모두 지우기"
+item.on = "사용"
+item.del = "삭제"
+
+[i18n.en]
+title = "EMUI Showcase"
+intro = "The list builds only visible rows and reuses them (1000 items). Profiles bar on top; Ctrl+Z / Ctrl+Y to undo."
+opt.a = "Option A"
+opt.b = "Value B"
+opt.c = "Mode"
+c.one = "One"
+c.two = "Two"
+c.three = "Three"
+opt.d = "Note"
+opt.d_ph = "Type a note..."
+btn.add = "Add item"
+btn.clear = "Clear all"
+item.on = "On"
+item.del = "Delete"

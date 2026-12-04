@@ -16,7 +16,7 @@ EMUI.Bridge.EmuiBindContext::Clear() : System.Void
 EMUI.Bridge.EmuiBindContext::SetTooltip(System.Int32, System.Func<System.String>) : System.Void
 EMUI.Bridge.EmuiBindContext::TryGetTooltip(System.Int32, System.Func`1[[System.String, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&) : System.Boolean
 EMUI.Bridge.EmuiContract::Major : System.Int32 = 1
-EMUI.Bridge.EmuiContract::Minor : System.Int32 = 1
+EMUI.Bridge.EmuiContract::Minor : System.Int32 = 2
 EMUI.Bridge.EmuiContract::Satisfies(System.Version) : System.Boolean
 EMUI.Bridge.EmuiContract::Version : System.Version { get; }
 EMUI.Bridge.EmuiHotkey::Combo : System.String { get; set; }
@@ -60,6 +60,7 @@ EMUI.Bridge.GeneratedWindowProvider::Build(EMUI.Bridge.IEmuiWindowBuilder) : Sys
 EMUI.Bridge.GeneratedWindowProvider::Descriptor : EMUI.Bridge.EmuiModDescriptor { get; }
 EMUI.Bridge.GeneratedWindowProvider::OnClosed() : System.Void
 EMUI.Bridge.GeneratedWindowProvider::Window : EMUI.Bridge.IEmuiGeneratedWindow { get; }
+EMUI.Bridge.IEmuiBinaryWindow::Binary : System.Byte[] { get; }
 EMUI.Bridge.IEmuiGeneratedWindow::Descriptor : EMUI.Bridge.EmuiModDescriptor { get; }
 EMUI.Bridge.IEmuiGeneratedWindow::DynamicBind(EMUI.Bridge.EmuiBindContext) : System.Void
 EMUI.Bridge.IEmuiGeneratedWindow::GetBool(System.Int32) : System.Boolean
@@ -81,6 +82,9 @@ EMUI.Bridge.IEmuiGeneratedWindow::SetString(System.Int32, System.String) : Syste
 EMUI.Bridge.IEmuiGeneratedWindow::Source : System.String { get; }
 EMUI.Bridge.IEmuiHostSink::OnRegistered(EMUI.Bridge.IEmuiWindowProvider) : System.Void
 EMUI.Bridge.IEmuiHostSink::OnUnregistered(EMUI.Bridge.IEmuiWindowProvider) : System.Void
+EMUI.Bridge.IEmuiListItem::Get(System.String) : System.Object
+EMUI.Bridge.IEmuiListItem::Invoke(System.String) : System.Void
+EMUI.Bridge.IEmuiListItem::Set(System.String, System.Object) : System.Boolean
 EMUI.Bridge.IEmuiListSource::Count : System.Int32 { get; }
 EMUI.Bridge.IEmuiListSource::event Changed : System.Action
 EMUI.Bridge.IEmuiListSource<T>::Item : T { get; }
@@ -103,8 +107,10 @@ class EMUI.Bridge.EmuiRegistry
 class EMUI.Bridge.EmuiRegistryExtensions
 class EMUI.Bridge.EmuiWindowHints
 class EMUI.Bridge.GeneratedWindowProvider
+interface EMUI.Bridge.IEmuiBinaryWindow
 interface EMUI.Bridge.IEmuiGeneratedWindow
 interface EMUI.Bridge.IEmuiHostSink
+interface EMUI.Bridge.IEmuiListItem
 interface EMUI.Bridge.IEmuiListSource
 interface EMUI.Bridge.IEmuiListSource<T>
 interface EMUI.Bridge.IEmuiWindowBuilder

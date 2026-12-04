@@ -82,19 +82,23 @@ namespace EMUI.Embedded {
     /// <see cref="EmuiEmbeddedInterop.ForwardDynamicBind"/>를 거칩니다 (툴팁 콜백을 실제 컨텍스트로 옮김).
     /// </summary>
     internal static class AdapterFactory {
-        private static readonly Dictionary<Type, Type> Cache = new Dictionary<Type, Type>();
+        private static readonly Dictionary<(Type, bool), Type> Cache = new Dictionary<(Type, bool), Type>();
 
         public static object Create(Type realIface, EMUI.Bridge.IEmuiGeneratedWindow w, object realDescriptor) {
-            if (!Cache.TryGetValue(realIface, out var type)) Cache[realIface] = type = Build(realIface, realDescriptor.GetType());
+            // binary_layout 창: Host Bridge에 IEmuiBinaryWindow(계약 1.2+)가 있으면 그것도 구현해 .emuib를 넘깁니다.
+            var realBin = w is EMUI.Bridge.IEmuiBinaryWindow ? realIface.Assembly.GetType("EMUI.Bridge.IEmuiBinaryWindow") : null;
+            var key = (realIface, realBin != null);
+            if (!Cache.TryGetValue(key, out var type)) Cache[key] = type = Build(realIface, realDescriptor.GetType(), realBin);
             return Activator.CreateInstance(type, w, realDescriptor)!;
         }
 
-        private static Type Build(Type realIface, Type realDescType) {
+        private static Type Build(Type realIface, Type realDescType, Type? realBin) {
             var copyIface = typeof(EMUI.Bridge.IEmuiGeneratedWindow);
             var asmName = new AssemblyName("EMUI.Embedded.BridgeAdapter." + Guid.NewGuid().ToString("N"));
             var ab = AssemblyBuilder.DefineDynamicAssembly(asmName, AssemblyBuilderAccess.Run);
             var mb = ab.DefineDynamicModule(asmName.Name!);
-            var tb = mb.DefineType("BridgeWindowAdapter", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(object), new[] { realIface });
+            var ifaces = realBin != null ? new[] { realIface, realBin } : new[] { realIface };
+            var tb = mb.DefineType("BridgeWindowAdapter", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(object), ifaces);
             var fW = tb.DefineField("_w", copyIface, FieldAttributes.Private | FieldAttributes.InitOnly);
             var fD = tb.DefineField("_d", realDescType, FieldAttributes.Private | FieldAttributes.InitOnly);
 
@@ -126,6 +130,18 @@ namespace EMUI.Embedded {
                 }
                 g.Emit(OpCodes.Ret);
                 tb.DefineMethodOverride(m, im);
+            }
+            if (realBin != null) {
+                var getter = realBin.GetProperty("Binary")!.GetGetMethod()!;
+                var m = tb.DefineMethod("EMUI.Bridge.IEmuiBinaryWindow.get_Binary", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.NewSlot | MethodAttributes.SpecialName,
+                    typeof(byte[]), Type.EmptyTypes);
+                var g = m.GetILGenerator();
+                var copyBin = typeof(EMUI.Bridge.IEmuiBinaryWindow);
+                g.Emit(OpCodes.Ldarg_0); g.Emit(OpCodes.Ldfld, fW);
+                g.Emit(OpCodes.Castclass, copyBin);
+                g.Emit(OpCodes.Callvirt, copyBin.GetProperty("Binary")!.GetGetMethod()!);
+                g.Emit(OpCodes.Ret);
+                tb.DefineMethodOverride(m, getter);
             }
             return tb.CreateTypeInfo()!.AsType();
         }

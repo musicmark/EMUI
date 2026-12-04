@@ -30,7 +30,7 @@ namespace EMUI.Host {
     /// 창별 예외 격리, 전역 설정, 개발자 모드(프로파일러·핫리로드), modded 로그 표기.
     /// </summary>
     public sealed class EmuiHostMod : MelonMod, IEmuiHostSink {
-        public const string HostVersion = "0.3.0";
+        public const string HostVersion = "0.4.0";
 
         private sealed class ModEntry {
             public ModEntry(IEmuiWindowProvider provider) { Provider = provider; }
@@ -88,8 +88,10 @@ namespace EMUI.Host {
         private HotkeyService? _hotkeys;
         private WindowLayers? _layers;
         private bool _stackDirty = true;
-        private bool _textFocused, _phase3Test;
+        private bool _textFocused, _phase3Test, _extTest;
         private System.Reflection.FieldInfo? _gameLangField;
+        private Func<int>? _gameLangRaw;     // 할당 없이 읽는 정수 값 (enum)
+        private int _gameLangLast = int.MinValue;
         private string? _gameLangTag;
         private float _nextLangPoll;
 
@@ -107,13 +109,14 @@ namespace EMUI.Host {
             if (args.Any(a => string.Equals(a, "--emui-open-all", StringComparison.OrdinalIgnoreCase))) _openAllAt = 5f;
             _themeTest = args.Any(a => string.Equals(a, "--emui-theme-test", StringComparison.OrdinalIgnoreCase));
             _phase3Test = args.Any(a => string.Equals(a, "--emui-phase3-test", StringComparison.OrdinalIgnoreCase));
+            _extTest = args.Any(a => string.Equals(a, "--emui-ext-test", StringComparison.OrdinalIgnoreCase));
 
             _settingsPath = Path.Combine(Path.Combine(MelonEnvironment.UserDataDirectory, "EMUI"), "host.json");
             try { _settings = HostSettings.FromJson(File.Exists(_settingsPath) ? File.ReadAllText(_settingsPath) : null); }
             catch (Exception e) { MelonLogger.Warning($"[EMUI] host.json 읽기 실패, 기본값 사용: {e.Message}"); }
             ApplyToggleKey();
 
-            _ctx = new O5Context(config: new O5Config { UIScale = _settings.UiScale }, theme: Themes.For(_settings.Theme));
+            _ctx = new O5Context(config: new O5Config { UIScale = _settings.UiScale, AnimationSpeed = _settings.Animations ? 1f : 0f }, theme: Themes.For(_settings.Theme));
             _root = new GameObject("EMUI.Host");
             UnityEngine.Object.DontDestroyOnLoad(_root);
             _windows = O5WindowManager.Create(_ctx, _root.transform, "EMUI.Windows");
@@ -125,11 +128,14 @@ namespace EMUI.Host {
             CreateLauncher();
 
             // hotkey_manager: 입력칸 포커스 중 게임·다른 모드 키 차단 (Harmony) + 중앙 단축키 테이블
+            // undo_redo 창 위에서 Ctrl을 누르고 있으면 그 키 입력을 게임이 받지 않게 합니다 (레벨 에디터의 Ctrl+Z와 겹치지 않도록).
+            InputGate.ExtraBlock = () => CtrlHeld() && UndoTarget(pointerOnly: true) != null;
             try { InputGate.Install(_root.transform); }
             catch (Exception e) { MelonLogger.Error($"[EMUI] Input gate install failed: {e}"); }
             _hotkeys = new HotkeyService(_settings, () => _settings.ToggleKey);
             // i18n: ADOFAI 언어는 RDString.language(정적 필드)를 읽기만 합니다. 게임 업데이트로 없어지면 문서 기본 언어를 씁니다.
             _gameLangField = AccessTools.Field(AccessTools.TypeByName("RDString"), "language");
+            _gameLangRaw = IntGetter(_gameLangField);
             _gameLangTag = ReadGameLanguage();
 
             if (!EmuiRegistry.AttachHost(this, HostVersion)) {
@@ -139,6 +145,7 @@ namespace EMUI.Host {
             if (_settings.DeveloperMode) SetDeveloperMode(true);
             if (_settings.OpenOnStart) SetLauncherVisible(true);
             MelonLogger.Msg($"[EMUI] Host {HostVersion} ready (Bridge contract {EmuiContract.Version}). Toggle: {_toggleCombo}");
+            if (_perf) MelonCoroutines.Start(MemReport());
         }
 
         public override void OnDeinitializeMelon() {
@@ -173,7 +180,7 @@ namespace EMUI.Host {
             // 지연 모듈 활성화: 처음 선언한 모드가 등록될 때만 켭니다 (hub-linked).
             var newly = d.Features.Where(f => _activeModules.Add(f)).ToList();
             int restored = LoadPersist(e);
-            MelonLogger.Msg($"[EMUI] Registered '{d.ModId}' ({d.DisplayName}){(e.Generated != null ? " [.emui]" : "")}" +
+            MelonLogger.Msg($"[EMUI] Registered '{d.ModId}' ({d.DisplayName}){(e.Generated is IEmuiBinaryWindow bw && bw.Binary?.Length > 0 ? " [.emuib]" : e.Generated != null ? " [.emui]" : "")}" +
                             (newly.Count > 0 ? $"; modules activated: {string.Join(", ", newly)}" : "") +
                             (restored > 0 ? $"; restored {restored} saved values" : ""));
         }
@@ -193,7 +200,9 @@ namespace EMUI.Host {
 
         public override void OnUpdate() {
             if (_ctx == null || _windows == null) return;
-            if (_perf || _settings.DeveloperMode) _sw.Restart();
+            bool measure = _perf || _settings.DeveloperMode;
+            long mem0 = 0; int gc0 = 0;
+            if (measure) { _sw.Restart(); gc0 = GC.CollectionCount(0); mem0 = GC.GetTotalMemory(false); }
 
             // 입력칸에 타이핑 중이면 EMUI 단축키(런처·ESC·모드 단축키)도 실행하지 않습니다.
             _textFocused = InputGate.TextFocused;
@@ -203,6 +212,7 @@ namespace EMUI.Host {
                 if (O5Input.GetKeyDown(KeyCode.Escape) && _focused != null && !_focused.IsDisposed && _focused.Rect.gameObject.activeInHierarchy) CloseFocused();
             }
             _hotkeys?.Update(_textFocused);
+            if (!_textFocused && CtrlHeld() && (EmuiRawInput.GetKeyDown(KeyCode.Z) || EmuiRawInput.GetKeyDown(KeyCode.Y))) HandleUndoKey();
             if (Time.unscaledTime >= _nextLangPoll) PollGameLanguage();
             for (int i = 0; i < _mods.Count; i++) if (_mods[i].SaveDue >= 0f && Time.unscaledTime >= _mods[i].SaveDue) FlushPersist(_mods[i]);
             if (O5Input.GetMouseButtonDown(0) || O5Input.GetMouseButtonDown(1)) FocusUnderPointer();
@@ -210,55 +220,119 @@ namespace EMUI.Host {
             if (_hotDue >= 0f && Time.unscaledTime >= _hotDue) ProcessHotReload();
             if (_launcherDirty) RebuildLauncherList();
 
-            // 이벤트 기반: 열린 EMUI 창이 하나도 없으면 컨트롤 틱을 건너뜁니다 (Host 전역 옵션).
-            if (!_settings.EventDrivenTick || AnyWindowOpen()) {
+            // 이벤트 기반 틱 (Host 전역 옵션 event_driven_tick):
+            // - 열린 EMUI 창이 없으면 아무것도 하지 않습니다.
+            // - 창이 열려 있어도 입력(마우스 이동·버튼·휠·키·입력칸 포커스·화면 크기 변경)이 없으면 컨트롤 틱을 건너뜁니다.
+            //   O5Kit 컨트롤의 Tick은 휠·호버·입력칸 커서·팝업 위치처럼 입력에 반응하는 일만 하고, 애니메이션은 트윈 펌프가 따로 돌립니다.
+            //   입력이 끝난 뒤 0.5초는 계속 틱해 변경 표시(0.3초) 같은 마무리를 끝냅니다.
+            bool open = AnyWindowOpen();
+            if (!_settings.EventDrivenTick || open) {
                 // 창 앞뒤가 바뀔 수 있을 때(클릭·창 생성/표시·정렬)만 정렬 순서를 다시 맞춥니다.
                 if (_stackDirty || O5Input.GetMouseButtonDown(0) || O5Input.GetMouseButtonDown(1) || O5Input.GetMouseButtonUp(0)) {
                     _stackDirty = false;
                     _layers?.Restack(AllWindows());
                 }
-                O5Object.TickAll();
+                float now = Time.unscaledTime;
+                if (!_settings.EventDrivenTick || InputActivity()) _tickUntil = now + 0.5f;
+                if (now <= _tickUntil) { O5Object.TickAll(); _ticks++; _ticksTotal++; }
+                else { _skippedTicks++; if (open) { _idleOpenSkips++; _idleSkipsTotal++; } }
                 _ctx.Shapes.Tick(_windows.Canvas.Canvas.scaleFactor);
-                _ctx.Tooltip.Tick();
+                _ctx.Tooltip.Tick(); // 표시 중인 툴팁이 없으면 바로 끝납니다 (지연 표시 타이머 때문에 입력과 무관하게 부름).
             } else {
                 _skippedTicks++;
             }
 
-            if (_perf || _settings.DeveloperMode) {
+            if (measure) {
                 _sw.Stop();
+                // 이 프레임 사이에 GC가 돌지 않았을 때만 힙 증가량을 EMUI 할당으로 셉니다 (Unity Profiler 없이 쓰는 근사치).
+                long mem1 = GC.GetTotalMemory(false);
+                if (GC.CollectionCount(0) == gc0) { long d = Math.Max(0, mem1 - mem0); _allocBytes += d; _allocFrames++; _allocTotal += d; _allocFramesTotal++; }
                 _msSum += _sw.Elapsed.TotalMilliseconds;
                 _frames++;
                 if (Time.unscaledTime >= _nextReport) Report();
             }
         }
 
+        private Vector2 _lastMouse;
+        private int _lastScreenW, _lastScreenH;
+        private float _tickUntil;
+        private int _ticks, _idleOpenSkips, _allocFrames, _ticksTotal, _idleSkipsTotal, _allocFramesTotal;
+        private long _allocBytes, _allocTotal;
+        private int _actMouse, _actKey, _actOther;
+
+        /// <summary>이 프레임에 EMUI 컨트롤이 반응할 만한 입력이 있었는지 (할당 없음).</summary>
+        private bool InputActivity() {
+            var mouse = O5Input.MousePosition;
+            // 게임 창에 포커스가 없을 때 커서가 지나가는 것은 EMUI 입력이 아닙니다 (Windows는 비포커스 창에도 커서 위치를 줍니다).
+            bool moved = Application.isFocused && (mouse - _lastMouse).sqrMagnitude > 0.01f;
+            _lastMouse = mouse;
+            bool resized = Screen.width != _lastScreenW || Screen.height != _lastScreenH;
+            _lastScreenW = Screen.width; _lastScreenH = Screen.height;
+            if (moved) { _actMouse++; return true; }
+            if (resized || _textFocused || _stackDirty) { _actOther++; return true; }
+            if (O5Input.GetMouseButton(0) || O5Input.GetMouseButton(1) || O5Input.GetMouseButton(2)
+                || O5Input.MouseScrollDelta.sqrMagnitude > 0f || UnityEngine.Input.anyKey) { _actKey++; return true; }
+            return false;
+        }
+
         private static bool Shown(O5Window? w) => w != null && !w.IsDisposed && w.Rect.gameObject.activeSelf;
 
-        private bool AnyWindowOpen() =>
-            Shown(_launcher) || Shown(_settingsWin) || Shown(_profilerWin) || _mods.Any(m => m.Window != null && !m.Hidden);
+        // 매 프레임 부르므로 LINQ(열거자 할당) 대신 반복문을 씁니다.
+        private bool AnyWindowOpen() {
+            if (Shown(_launcher) || Shown(_settingsWin) || Shown(_profilerWin)) return true;
+            for (int i = 0; i < _mods.Count; i++) if (_mods[i].Window != null && !_mods[i].Hidden) return true;
+            return false;
+        }
 
-        private int OpenWindowCount() =>
-            (Shown(_launcher) ? 1 : 0) + (Shown(_settingsWin) ? 1 : 0) + (Shown(_profilerWin) ? 1 : 0)
-            + _mods.Count(m => m.Window != null && !m.Hidden);
+        private int OpenWindowCount() {
+            int n = (Shown(_launcher) ? 1 : 0) + (Shown(_settingsWin) ? 1 : 0) + (Shown(_profilerWin) ? 1 : 0);
+            for (int i = 0; i < _mods.Count; i++) if (_mods[i].Window != null && !_mods[i].Hidden) n++;
+            return n;
+        }
 
         private void Report() {
             double avg = _msSum / Math.Max(1, _frames);
             int open = OpenWindowCount();
+            double allocPerFrame = _allocFrames > 0 ? (double)_allocBytes / _allocFrames : 0;
             if (_perf)
-                MelonLogger.Msg($"[EMUI][perf] windows={open} frames={_frames} avgUpdateMs={avg:F4} skippedTicks={_skippedTicks}");
+                MelonLogger.Msg($"[EMUI][perf] windows={open} frames={_frames} avgUpdateMs={avg:F4} ticks={_ticks} skippedTicks={_skippedTicks} idleOpenSkips={_idleOpenSkips} allocBytes={_allocBytes} (over {_allocFrames} frames without GC, {allocPerFrame:F1} B/frame)");
             if (_profilerText != null) {
                 var sb = new StringBuilder();
-                sb.AppendLine($"열린 창: {open}   프레임당 EMUI 시간: {avg:F4} ms   틱 생략 프레임: {_skippedTicks}/{_frames}");
+                sb.AppendLine($"열린 창: {open}   프레임당 EMUI 시간: {avg:F4} ms   틱: {_ticks}   틱 생략: {_skippedTicks}/{_frames}   할당: {allocPerFrame:F1} B/프레임");
                 sb.AppendLine($"활성 모듈: {(_activeModules.Count == 0 ? "-" : string.Join(", ", _activeModules.OrderBy(x => x)))}");
                 foreach (var m in _mods.Where(m => m.Window != null))
                     sb.AppendLine($"· {m.D.DisplayName}: GameObject {m.Window!.Rect.GetComponentsInChildren<Transform>(true).Length}개, 컨트롤 {m.Controls.Count + (m.Doc?.Controls.Count ?? 0)}개{(m.Fault != null ? " (오류)" : "")}");
                 _profilerText.text = sb.ToString();
             }
-            _msSum = 0; _frames = 0; _skippedTicks = 0;
+            _msSum = 0; _frames = 0; _skippedTicks = 0; _ticks = 0; _idleOpenSkips = 0; _allocBytes = 0; _allocFrames = 0;
             _nextReport = Time.unscaledTime + (_perf ? 10f : 1f);
         }
 
         // ================================================================== input
+
+        private static bool CtrlHeld() => EmuiRawInput.GetKey(KeyCode.LeftControl) || EmuiRawInput.GetKey(KeyCode.RightControl);
+
+        /// <summary>undo_redo 대상: 커서 아래 창, 없으면 포커스된 창 (undo_redo를 켠 모드 창만).</summary>
+        private ModEntry? UndoTarget(bool pointerOnly) {
+            var top = TopWindowAt(O5Input.MousePosition);
+            if (top == null && !pointerOnly) top = _focused;
+            if (top == null) return null;
+            for (int i = 0; i < _mods.Count; i++) {
+                var m = _mods[i];
+                if (m.Window == top) return m.Doc != null && m.Doc.UndoEnabled ? m : null;
+            }
+            return null;
+        }
+
+        /// <summary>Ctrl+Z 되돌리기, Ctrl+Y 또는 Ctrl+Shift+Z 다시 실행.</summary>
+        private void HandleUndoKey() {
+            var m = UndoTarget(pointerOnly: false);
+            if (m?.Doc == null) return;
+            bool shift = EmuiRawInput.GetKey(KeyCode.LeftShift) || EmuiRawInput.GetKey(KeyCode.RightShift);
+            bool redo = EmuiRawInput.GetKeyDown(KeyCode.Y) || shift;
+            bool changed = redo ? m.Doc.Redo() : m.Doc.Undo();
+            if (changed) _tickUntil = Time.unscaledTime + 0.5f;
+        }
 
         private void ApplyToggleKey() {
             if (!KeyCombo.TryParse(_settings.ToggleKey, out var combo) || !Enum.TryParse(combo.Key, true, out KeyCode key)) {
@@ -372,7 +446,7 @@ namespace EMUI.Host {
             Color? panel = null;
             if (e.Generated != null) {
                 var bag = new DiagnosticBag(d.ModId + ".emui");
-                e.ParsedDoc = EmuiDocument.Load(e.SourceOverride ?? e.Generated.Source, d.ModId + ".emui", bag);
+                e.ParsedDoc = LoadDoc(e, bag);
                 if (bag.HasErrors) {
                     e.Fault = ".emui 오류:\n" + string.Join("\n", bag.Items.Where(x => x.Severity == EmuiSeverity.Error).Take(5));
                 } else if (e.ParsedDoc.Window.TryGetValue("bg", out var bg) && ThemeColors.TryGet(_ctx.Theme, bg.Value.String, out var c)) {
@@ -391,7 +465,12 @@ namespace EMUI.Host {
             if (e.Fault != null) { BuildErrorCard(e, content); return; }
             try {
                 if (e.Generated != null) {
-                    e.Doc = new DocWindow(_ctx!, _layers!.Popups, e.ParsedDoc!, e.Generated, CurrentLanguage(), (what, ex) => OnFault(e, what, ex), () => SchedulePersist(e));
+                    // 모드가 emui.conf에서 켠 창별 시스템만 씁니다 (undo_redo, profiles).
+                    var opts = new DocOptions {
+                        Undo = e.D.Features.Contains("undo_redo"),
+                        ProfileDir = e.D.Features.Contains("profiles") ? Path.Combine(ModDataDir(e), "profiles") : null,
+                    };
+                    e.Doc = new DocWindow(_ctx!, _layers!.Popups, e.ParsedDoc!, e.Generated, CurrentLanguage(), (what, ex) => OnFault(e, what, ex), () => SchedulePersist(e), opts);
                     e.Doc.Build(content);
                 } else {
                     e.Provider.Build(new O5WindowBuilder(_ctx!, content, e.D.ModId, e.Controls, (what, ex) => OnFault(e, what, ex)));
@@ -519,6 +598,7 @@ namespace EMUI.Host {
             MelonLogger.Msg($"[EMUI] --emui-open-all: opened launcher + {_mods.Count(m => m.Window != null)} mod windows");
             if (_themeTest) { OpenSettings(); MelonCoroutines.Start(ThemeTest()); }
             if (_phase3Test) MelonCoroutines.Start(Phase3Test());
+            if (_extTest) MelonCoroutines.Start(ExtTest());
         }
 
         // ================================================================== launcher
@@ -623,7 +703,8 @@ namespace EMUI.Host {
                 var e = entry;
                 ResolveMeta(e);
                 var row = HRow(_listContent);
-                row.GetComponent<LayoutElement>().preferredHeight = row.GetComponent<LayoutElement>().minHeight = 40f;
+                // 이름은 남는 폭을 모두 쓰고 열기 버튼은 고정 폭으로 오른쪽 끝에 맞춥니다 (행 높이 = 테마 컨트롤 높이).
+                row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
                 _launcherRows.Add(row.gameObject);
                 var label = O5Factory.ControlText(_ctx, row, _ctx.Theme.FontSizeBody);
                 label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
@@ -727,6 +808,11 @@ namespace EMUI.Host {
                     // 컨트롤 콜백 안에서 이 Segmented를 파괴하지 않도록 다음 프레임에 창을 다시 만듭니다.
                     MelonCoroutines.Start(RethemeNextFrame());
                 };
+            }));
+
+            _settingsControls.Add(O5Factory.Toggle(ctx, O5Factory.Row(ctx, view), "emui_anim", o => {
+                o.Text = "애니메이션 (끄면 즉시 전환)"; o.Value = _settings.Animations; o.DefaultValue = true;
+                o.OnChanged = v => { _settings.Animations = v; ctx.Config.AnimationSpeed = v ? 1f : 0f; SaveSettings(); };
             }));
 
             var lang = Section(c, "lang", "언어", sections);
@@ -1029,6 +1115,87 @@ namespace EMUI.Host {
             MelonLogger.Msg($"[EMUI][p3] sub-canvas: isolated {isolated}/{wins.Count}; raycast front-window hit={firstOk}, after reorder={swappedOk}; orders=[{orders}]; tooltip layer={_layers?.Popups.Find("Tooltip") != null}");
         }
 
+        /// <summary>
+        /// --emui-ext-test: Phase 3 이월 항목 확인 (virtual_list 셀 풀링, undo_redo, profiles, 유휴 틱·할당, 애니메이션 설정).
+        /// 마우스·키보드를 건드리지 않은 상태에서 실행해야 유휴 측정이 맞습니다.
+        /// </summary>
+        private System.Collections.IEnumerator ExtTest() {
+            float Wait(float s) => Time.unscaledTime + s;
+            float until = Wait(1f); while (Time.unscaledTime < until) yield return null;
+            var sc = _mods.FirstOrDefault(m => m.D.ModId == "com.example.showcase");
+            if (sc?.Doc == null || sc.Window == null) { MelonLogger.Warning("[EMUI][ext] showcase window not open"); yield break; }
+            if (sc.Hidden) ShowHidden(sc);
+            sc.Window.BringToFront(); _stackDirty = true;
+            yield return null; yield return null;
+
+            // virtual_list: 1000개 항목이어도 셀은 보이는 만큼만
+            var info = sc.Doc.ListInfo();
+            int objs = sc.Window.Rect.GetComponentsInChildren<Transform>(true).Length;
+            var content = sc.Window.Rect.GetComponentsInChildren<VirtualListDriver>(true).FirstOrDefault()?.transform as RectTransform;
+            string scrolled = "n/a";
+            if (content != null) {
+                content.anchoredPosition = new Vector2(content.anchoredPosition.x, content.sizeDelta.y / 1000f * 500f);
+                yield return null; yield return null;
+                var shown = content.GetComponentsInChildren<TMPro.TextMeshProUGUI>(false).Select(t => t.text).Where(t => t.StartsWith("항목 ", StringComparison.Ordinal)).OrderBy(t => t.Length).ThenBy(t => t, StringComparer.Ordinal).ToList();
+                scrolled = shown.Count > 0 ? $"{shown.First()}..{shown.Last()} ({shown.Count} rows)" : "none";
+                content.anchoredPosition = new Vector2(content.anchoredPosition.x, 0f);
+            }
+            MelonLogger.Msg($"[EMUI][ext] virtual_list: {info}; window GameObjects={objs}; after scrolling to row 500: {scrolled}");
+
+            // undo_redo
+            var doc = sc.ParsedDoc!;
+            var sld = doc.Find("sld_b")!;
+            double b0 = sc.Generated!.GetNumber(sld.IdSlot);
+            sc.Doc.TestCommit(sld, b0 + 10);
+            sc.Doc.TestCommit(sld, b0 + 20);
+            double afterTwo = sc.Generated.GetNumber(sld.IdSlot);
+            sc.Doc.Undo(); double u1 = sc.Generated.GetNumber(sld.IdSlot);
+            sc.Doc.Undo(); double u2 = sc.Generated.GetNumber(sld.IdSlot);
+            sc.Doc.Redo(); double r1 = sc.Generated.GetNumber(sld.IdSlot);
+            MelonLogger.Msg($"[EMUI][ext] undo_redo: {b0} -> {afterTwo}; undo {u1}, undo {u2}; redo {r1}");
+            sc.Doc.Undo();
+
+            // profiles
+            var pdir = Path.Combine(ModDataDir(sc), "profiles");
+            sc.Doc.TestSaveProfile("ext-test");
+            bool saved = File.Exists(ProfileLogic.PathOf(pdir, "ext-test"));
+            sc.Doc.TestCommit(sld, 77.0);
+            sc.Doc.TestLoadProfile("ext-test");
+            double restored = sc.Generated.GetNumber(sld.IdSlot);
+            sc.Doc.Undo(); double undoneLoad = sc.Generated.GetNumber(sld.IdSlot);
+            sc.Doc.Redo();
+            try { File.Delete(ProfileLogic.PathOf(pdir, "ext-test")); } catch { }
+            sc.Doc.TestRefreshProfiles();
+            MelonLogger.Msg($"[EMUI][ext] profiles: saved={saved}; set 77 then load -> {restored}; undo load -> {undoneLoad}");
+
+            // 유휴: 창을 연 채 입력 없이 60초
+            int windows = OpenWindowCount();
+            int ticks0 = _ticksTotal, idle0 = _idleSkipsTotal, am0 = _actMouse, ak0 = _actKey, ao0 = _actOther;
+            long alloc0 = _allocTotal; int allocFrames0 = _allocFramesTotal;
+            until = Wait(60f); while (Time.unscaledTime < until) yield return null;
+            MelonLogger.Msg($"[EMUI][ext] idle 60s with {windows} windows open: control ticks={_ticksTotal - ticks0}, skipped frames={_idleSkipsTotal - idle0}, EMUI heap growth={_allocTotal - alloc0} B over {_allocFramesTotal - allocFrames0} frames without GC; activity frames mouse={_actMouse - am0} key/button={_actKey - ak0} other={_actOther - ao0}; focused={Application.isFocused}");
+
+            // 애니메이션 설정 (tween)
+            float before = _ctx!.Config.AnimationSpeed;
+            _ctx.Config.AnimationSpeed = 0f;
+            float t0 = Time.unscaledTime; bool done = false;
+            _ctx.Tween.TweenFloat(() => 0f, _ => { }, 1f, 1f, () => done = true);
+            while (!done && Time.unscaledTime - t0 < 2f) yield return null;
+            MelonLogger.Msg($"[EMUI][ext] animations off: 1s tween completed in {(Time.unscaledTime - t0) * 1000f:F0} ms");
+            _ctx.Config.AnimationSpeed = before;
+        }
+
+        /// <summary>--emui-perf: 시작 15초 뒤 GC 후 관리 힙·EMUI 활성 모듈 수를 한 번 기록 (Hub-Linked 메모리 비교용).</summary>
+        private System.Collections.IEnumerator MemReport() {
+            float until = Time.unscaledTime + 15f;
+            while (Time.unscaledTime < until) yield return null;
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            long managed = GC.GetTotalMemory(true);
+            long mono = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            int objs = UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            MelonLogger.Msg($"[EMUI][mem] mods={_mods.Count} windows={OpenWindowCount()} activeModules={_activeModules.Count} managedHeap={managed} monoUsed={mono} rectTransforms={objs}");
+        }
+
         private static bool Overlap(RectTransform a, RectTransform b, out Vector2 center) {
             var ca = new Vector3[4]; var cb = new Vector3[4];
             a.GetWorldCorners(ca); b.GetWorldCorners(cb);
@@ -1076,14 +1243,38 @@ namespace EMUI.Host {
         private string CurrentLanguage() => GameLanguage.Effective(_settings.Language, _settings.FollowGameLanguage, _gameLangTag);
 
         private string? ReadGameLanguage() {
-            try { return GameLanguage.ToTag(_gameLangField?.GetValue(null)?.ToString()); }
+            try {
+                if (_gameLangRaw != null) { _gameLangLast = _gameLangRaw(); return GameLanguage.ToTag(Enum.ToObject(_gameLangField!.FieldType, _gameLangLast).ToString()); }
+                return GameLanguage.ToTag(_gameLangField?.GetValue(null)?.ToString());
+            }
             catch { return null; }
+        }
+
+        /// <summary>
+        /// 정적 enum/int 필드를 박싱 없이 읽는 대리자 (FieldInfo.GetValue는 호출마다 할당). 4바이트 이하 정수형만.
+        /// </summary>
+        private static Func<int>? IntGetter(System.Reflection.FieldInfo? f) {
+            if (f == null || !f.IsStatic) return null;
+            var t = f.FieldType.IsEnum ? Enum.GetUnderlyingType(f.FieldType) : f.FieldType;
+            if (t != typeof(int) && t != typeof(uint) && t != typeof(short) && t != typeof(ushort) && t != typeof(byte) && t != typeof(sbyte)) return null;
+            try {
+                var dm = new System.Reflection.Emit.DynamicMethod("emui_read_" + f.Name, typeof(int), Type.EmptyTypes, typeof(EmuiHostMod).Module, true);
+                var il = dm.GetILGenerator();
+                il.Emit(System.Reflection.Emit.OpCodes.Ldsfld, f);
+                il.Emit(System.Reflection.Emit.OpCodes.Ret);
+                return (Func<int>)dm.CreateDelegate(typeof(Func<int>));
+            } catch { return null; }
         }
 
         /// <summary>1초마다 ADOFAI 언어를 확인하고, 바뀌었으면 언어를 따르는 열린 창을 다시 만듭니다.</summary>
         private void PollGameLanguage() {
             _nextLangPoll = Time.unscaledTime + 1f;
             if (_gameLangField == null) return;
+            if (_gameLangRaw != null) {
+                int raw;
+                try { raw = _gameLangRaw(); } catch { return; }
+                if (raw == _gameLangLast) return; // 바뀌지 않았으면 문자열을 만들지 않습니다.
+            }
             var tag = ReadGameLanguage();
             if (tag == _gameLangTag) return;
             var before = CurrentLanguage();
@@ -1094,17 +1285,34 @@ namespace EMUI.Host {
             _launcherDirty = true;
         }
 
-        private static string PersistPath(ModEntry e) =>
-            Path.Combine(Path.Combine(Path.Combine(MelonEnvironment.UserDataDirectory, "EMUI"), SafeFileName(e.D.ModId)), "settings.json");
+        private static string ModDataDir(ModEntry e) =>
+            Path.Combine(Path.Combine(MelonEnvironment.UserDataDirectory, "EMUI"), SafeFileName(e.D.ModId));
+
+        private static string PersistPath(ModEntry e) => Path.Combine(ModDataDir(e), "settings.json");
 
         private static string SafeFileName(string s) {
             foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
             return s;
         }
 
+        /// <summary>
+        /// 창 문서: 핫 리로드 원문 → binary_layout(.emuib) → .emui 원문 순. .emuib는 빌드 때 검증되었으므로 해석·검증을 건너뜁니다.
+        /// 손상된 .emuib는 .emui 오류처럼 진단으로 보고합니다.
+        /// </summary>
+        private static EmuiDocument LoadDoc(ModEntry e, DiagnosticBag bag) {
+            if (e.SourceOverride == null && e.Generated is IEmuiBinaryWindow bw) {
+                var bytes = bw.Binary;
+                if (bytes != null && bytes.Length > 0) {
+                    try { return EMUI.Format.Binary.EmuibReader.Read(bytes, e.D.ModId + ".emuib"); }
+                    catch (FormatException ex) { bag.Add(EmuiDiagnosticCodes.Syntax, 1, 1, ex.Message); }
+                }
+            }
+            return EmuiDocument.Load(e.SourceOverride ?? e.Generated!.Source, e.D.ModId + ".emui", bag);
+        }
+
         private static EmuiDocument? ParseForPersist(ModEntry e) {
             var bag = new DiagnosticBag(e.D.ModId + ".emui");
-            var doc = EmuiDocument.Load(e.SourceOverride ?? e.Generated!.Source, e.D.ModId + ".emui", bag);
+            var doc = LoadDoc(e, bag);
             return bag.HasErrors ? null : doc;
         }
 
@@ -1221,7 +1429,7 @@ namespace EMUI.Host {
                 var next = EmuiDocument.Load(text, path, bag);
                 foreach (var d in bag.Items.Where(d => d.Severity != EmuiSeverity.Info)) MelonLogger.Warning("[EMUI] " + d);
                 if (bag.HasErrors) continue;
-                var current = EmuiDocument.Load(e.SourceOverride ?? e.Generated!.Source, null, new DiagnosticBag(null));
+                var current = LoadDoc(e, new DiagnosticBag(null));
                 var reason = HotReloadCompat.Check(current, next);
                 if (reason != null) { MelonLogger.Warning($"[EMUI] Hot reload 거부 ('{modId}'): {reason} → 리빌드 필요"); continue; }
                 e.SourceOverride = text;

@@ -63,4 +63,26 @@ namespace EMUI.Bridge {
     public interface IEmuiListSource<out T> : IEmuiListSource {
         T this[int index] { get; }
     }
+
+    /// <summary>
+    /// (계약 1.2) virtual_list 항목이 구현하면 템플릿 셀의 위젯이 항목 값을 표시·변경합니다. 키는 템플릿 안 위젯의 .emui ID입니다.
+    /// 값 형식: label = string(또는 ToString), toggle = bool, slider·숫자 input_field = double, input_field = string,
+    /// dropdown·segmented = int(옵션 인덱스), multi_dropdown = int(비트마스크), color_picker = uint(RGBA).
+    /// 구현하지 않은 항목은 템플릿의 첫 label에 ToString()을 표시합니다.
+    /// </summary>
+    public interface IEmuiListItem {
+        object? Get(string id);
+        /// <returns>받아들였으면 true (false면 이전 값을 다시 표시).</returns>
+        bool Set(string id, object? value);
+        /// <summary>템플릿 안 button을 눌렀을 때.</summary>
+        void Invoke(string id);
+    }
+
+    /// <summary>
+    /// (계약 1.2) binary_layout = true로 빌드한 창은 .emui 원문 대신 컴파일된 .emuib 바이트를 제공합니다 (spec/EMUI_FORMAT.md §6).
+    /// 이 경우 <see cref="IEmuiGeneratedWindow.Source"/>는 빈 문자열입니다.
+    /// </summary>
+    public interface IEmuiBinaryWindow {
+        byte[] Binary { get; }
+    }
 }

@@ -32,9 +32,12 @@ namespace EMUI.Host.Logic {
             return doc.Nodes.Where(n => slots.Contains(n.IdSlot) && KindOf(n) != SlotKind.None);
         }
 
-        public static string Save(IEmuiGeneratedWindow w, EmuiDocument doc) {
+        public static string Save(IEmuiGeneratedWindow w, EmuiDocument doc) => Serialize(w, PersistNodes(w, doc));
+
+        /// <summary>노드들의 현재 값을 JSON 객체로 (키 = .emui ID).</summary>
+        public static string Serialize(IEmuiGeneratedWindow w, IEnumerable<EmuiNode> nodes) {
             var parts = new List<string>();
-            foreach (var n in PersistNodes(w, doc)) {
+            foreach (var n in nodes) {
                 string v;
                 switch (KindOf(n)) {
                     case SlotKind.Bool: v = w.GetBool(n.IdSlot) ? "true" : "false"; break;
@@ -58,25 +61,37 @@ namespace EMUI.Host.Logic {
         /// 모드 코드 예외는 호출자에게 전달합니다(Host가 격리). 적용한 항목 수를 돌려줍니다.
         /// </summary>
         public static int Load(IEmuiGeneratedWindow w, EmuiDocument doc, string? json, List<string>? rejected = null) {
-            if (string.IsNullOrWhiteSpace(json) || !(MiniJson.Parse(json!) is Dictionary<string, object?> d)) return 0;
+            var values = Decode(PersistNodes(w, doc), json, rejected);
+            if (values == null) return 0;
             int applied = 0;
-            foreach (var n in PersistNodes(w, doc)) {
-                if (!d.TryGetValue(n.Id, out var raw) || raw == null) continue;
-                bool ok;
-                switch (KindOf(n)) {
-                    case SlotKind.Bool: ok = raw is bool b && w.SetBool(n.IdSlot, b); break;
-                    case SlotKind.Number: ok = raw is double x && !double.IsNaN(x) && w.SetNumber(n.IdSlot, x); break;
-                    case SlotKind.String: ok = raw is string s && w.SetString(n.IdSlot, s); break;
-                    case SlotKind.Index: ok = raw is double i && i >= int.MinValue && i <= uint.MaxValue && w.SetIndex(n.IdSlot, unchecked((int)(long)i)); break;
-                    case SlotKind.Color:
-                        ok = raw is string c && c.Length == 9 && c[0] == '#'
-                             && uint.TryParse(c.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgba) && w.SetColor(n.IdSlot, rgba);
-                        break;
-                    default: ok = false; break;
-                }
-                if (ok) applied++; else rejected?.Add(n.Id);
+            foreach (var kv in values) {
+                if (ValueLogic.Write(w, kv.Key, kv.Value)) applied++; else rejected?.Add(kv.Key.Id);
             }
             return applied;
+        }
+
+        /// <summary>
+        /// JSON 객체에서 노드별 값을 꺼냅니다 (bool / double / string / int 인덱스 / uint RGBA). 없는 키는 건너뛰고,
+        /// 형식이 틀린 값은 <paramref name="rejected"/>에 넣습니다. 객체가 아니면 null.
+        /// </summary>
+        public static List<KeyValuePair<EmuiNode, object?>>? Decode(IEnumerable<EmuiNode> nodes, string? json, List<string>? rejected = null) {
+            if (string.IsNullOrWhiteSpace(json) || !(MiniJson.Parse(json!) is Dictionary<string, object?> d)) return null;
+            var list = new List<KeyValuePair<EmuiNode, object?>>();
+            foreach (var n in nodes) {
+                if (!d.TryGetValue(n.Id, out var raw) || raw == null) continue;
+                object? v = null;
+                switch (KindOf(n)) {
+                    case SlotKind.Bool: if (raw is bool b) v = b; break;
+                    case SlotKind.Number: if (raw is double x && !double.IsNaN(x)) v = x; break;
+                    case SlotKind.String: if (raw is string s) v = s; break;
+                    case SlotKind.Index: if (raw is double i && i >= int.MinValue && i <= uint.MaxValue) v = unchecked((int)(long)i); break;
+                    case SlotKind.Color:
+                        if (raw is string c && c.Length == 9 && c[0] == '#' && uint.TryParse(c.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgba)) v = rgba;
+                        break;
+                }
+                if (v != null) list.Add(new KeyValuePair<EmuiNode, object?>(n, v)); else rejected?.Add(n.Id);
+            }
+            return list;
         }
 
         private static string Q(string s) {

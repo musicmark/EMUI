@@ -11,18 +11,21 @@
 // - `UnityEngine.Input.GetKey/GetKeyDown/GetKeyUp(KeyCode)` 직접 호출 → EmuiRawInput: Host의 입력 차단(Harmony,
 //   EMUI 입력칸 포커스 중)이 EMUI 자신의 키 읽기는 막지 않도록. O5Kit 이름공간 규칙이 있을 때만 적용합니다.
 // - UIScrollController: 인스턴스별 휠 필터 추가 (아래 PatchScroll).
+// - --no-tween (source-embedded에서 tween 피처가 꺼져 있을 때): 트윈 엔진 연결(LitMotion·DOTween·PrimeTween·자동 선택)을 빼고
+//   O5Context 기본값을 InstantTweenRunner(즉시 적용)로 바꿉니다. GTweens 파일 제외는 EMUI.Source.targets가 합니다.
 using System.Text;
 using System.Text.RegularExpressions;
 
 var positional = new List<string>();
 var maps = new List<(string From, string To)>();
-bool clean = true;
+bool clean = true, noTween = false;
 for (int i = 0; i < args.Length; i++) {
     if (args[i] == "--map" && i + 1 < args.Length) {
         var kv = args[++i].Split('=', 2);
         if (kv.Length != 2 || kv[0].Length == 0 || kv[1].Length == 0) { Console.Error.WriteLine($"VendorO5Kit: bad --map '{args[i]}'"); return 1; }
         maps.Add((kv[0], kv[1]));
     } else if (args[i] == "--no-clean") clean = false;
+    else if (args[i] == "--no-tween") noTween = true;
     else positional.Add(args[i]);
 }
 if (positional.Count != 2) { Console.Error.WriteLine("usage: VendorO5Kit <src> <dst> [--map From=To]... [--no-clean]"); return 1; }
@@ -49,7 +52,16 @@ foreach (var (path, rel) in files) {
     var output = text;
     foreach (var r in rules) output = r.Rx.Replace(output, r.To);
     if (o5Target != null) output = rawInput.Replace(output, "global::" + o5Target + ".Input.EmuiRawInput.$1(");
-    if (rel.Replace('\\', '/').EndsWith("Behaviour/UIScrollController.cs", StringComparison.OrdinalIgnoreCase)) output = PatchScroll(output);
+    var relN = rel.Replace('\\', '/');
+    if (relN.EndsWith("Behaviour/UIScrollController.cs", StringComparison.OrdinalIgnoreCase)) output = PatchScroll(output);
+    if (noTween) {
+        if (relN.EndsWith("Core/TweenFallback.cs", StringComparison.OrdinalIgnoreCase))
+            output = StripTypes(output, "TweenBackendProbe", "DOTweenRunner", "PrimeTweenRunner", "ShippedLitMotionRunner", "AutoTweenRunner");
+        else if (relN.EndsWith("Core/Tween.cs", StringComparison.OrdinalIgnoreCase))
+            output = StripTypes(output, "SimpleTweenRunner");
+        else if (relN.EndsWith("Core/O5Context.cs", StringComparison.OrdinalIgnoreCase))
+            output = Require(output, "AutoTweenRunner.Instance").Replace("AutoTweenRunner.Instance", "InstantTweenRunner.Instance");
+    }
     if (output != text) changed++;
     output = header + output;
     var target = Path.Combine(dst, rel);
@@ -74,4 +86,37 @@ static string PatchScroll(string text) {
     }
     text = text.Replace(field, field + "\n\n    /// <summary>EMUI: 인스턴스별 휠 허용 필터. false를 돌려주면 이 스크롤 뷰는 휠을 무시합니다 (겹친 창 뒤쪽 스크롤 방지).</summary>\n    public static Func<UIScrollController, bool>? WheelFilter { get; set; }");
     return text.Replace(check, "if (!IsPointerOverViewport() || (WheelFilter != null && !WheelFilter(this))) {");
+}
+
+static string Require(string text, string pattern) {
+    if (text.Contains(pattern)) return text;
+    Console.Error.WriteLine($"VendorO5Kit: --no-tween pattern '{pattern}' not found (O5Kit changed?)");
+    Environment.Exit(1);
+    return text;
+}
+
+// 최상위 형식 선언(바로 위 /// 주석 포함)을 중괄호 짝을 맞춰 통째로 지웁니다. 문자열·문자·주석 안의 중괄호는 건너뜁니다.
+static string StripTypes(string text, params string[] names) {
+    foreach (var name in names) {
+        var m = Regex.Match(text, @"(?m)^(?:[ \t]*///[^\n]*\n)*public (?:sealed |static )?class " + Regex.Escape(name) + @"\b");
+        if (!m.Success) { Console.Error.WriteLine($"VendorO5Kit: --no-tween type '{name}' not found (O5Kit changed?)"); Environment.Exit(1); }
+        int i = text.IndexOf('{', m.Index + m.Length);
+        int depth = 0;
+        for (; i < text.Length; i++) {
+            char c = text[i];
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/') { i = text.IndexOf('\n', i); if (i < 0) i = text.Length; continue; }
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*') { i = text.IndexOf("*/", i + 2, StringComparison.Ordinal) + 1; continue; }
+            if (c == '"' || c == '\'') {
+                bool verbatim = c == '"' && i > 0 && text[i - 1] == '@';
+                for (i++; i < text.Length && text[i] != c; i++) if (!verbatim && text[i] == '\\') i++;
+                continue;
+            }
+            if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) break;
+        }
+        int end = Math.Min(text.Length, i + 1);
+        while (end < text.Length && (text[end] == '\r' || text[end] == '\n')) end++;
+        text = text.Substring(0, m.Index) + text.Substring(end);
+    }
+    return text;
 }

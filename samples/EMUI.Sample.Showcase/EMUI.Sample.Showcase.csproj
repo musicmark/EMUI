@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phase 3 확장 기능 예시 (hub-linked): virtual_list(셀 풀링), profiles, undo_redo, tween. -->
+  <PropertyGroup>
+    <AssemblyName>EMUI.Sample.Showcase</AssemblyName>
+    <EmuiEnable>true</EmuiEnable>
+  </PropertyGroup>
+</Project>
